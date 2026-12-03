@@ -138,6 +138,7 @@ pub(crate) mod ffi {
             rxn: Pin<&mut ChemicalReaction>,
             reactants: Pin<&mut BorrowedMols>,
             max_products: u32,
+            copy_reactants: bool,
         ) -> Result<UniquePtr<ProductSets>>;
         fn chemical_reaction_run_reactant(
             rxn: Pin<&mut ChemicalReaction>,

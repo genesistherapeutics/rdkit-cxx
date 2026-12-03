@@ -17,6 +17,11 @@
   Gasteiger charges, and the coefficients `Ipc` and `AvgIpc` share. Results
   are unchanged, and each descriptor's own function still computes afresh
   (CONVENTIONS.md U8).
+- The `brics_decompose` functions run each reaction on the fragment itself,
+  as Python does, not on a copy made for every reaction. The fragments'
+  SMILES are unchanged. The leaf fragments `brics_decompose_return_mols`
+  returns no longer carry the atom bookmarks a reaction leaves on its
+  products: RDKit clears a reactant's, as it does Python's.
 
 ## 2026.9.2
 

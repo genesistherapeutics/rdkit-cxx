@@ -567,13 +567,13 @@ fn decompose_with(
     let mut found_mols: Pool = vec![(m_smi, mol.clone())];
     for (gp_idx, reaction_gp) in reactions.iter_mut().enumerate() {
         let mut new_pool = VecDeque::new();
-        while let Some((n_smi, mol)) = active_pool.pop_front() {
+        while let Some((n_smi, mut mol)) = active_pool.pop_front() {
             let mut matched = false;
             for (rxn_idx, reaction) in reaction_gp.iter_mut().enumerate() {
                 if only_use.is_some_and(|only| !only.contains(&(gp_idx, rxn_idx))) {
                     continue;
                 }
-                let ps = reaction.run_reactants(std::slice::from_ref(&mol))?;
+                let ps = reaction.run_reactants_mut(std::slice::from_mut(&mut mol))?;
                 for prod_seq in ps {
                     let mut seq_ok = true;
                     // Python sorts the products by size, so that small

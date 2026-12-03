@@ -115,9 +115,11 @@ bool chemical_reaction_is_initialized(const ChemicalReaction &rxn);
 rust::Vec<std::uint32_t> chemical_reaction_validate(ChemicalReaction &rxn,
                                                     bool silent);
 // The runs initialize the reaction first, as Python's do, and run on copies
-// of the reactants, which RDKit writes.
+// of the reactants, which RDKit writes; without copy_reactants,
+// chemical_reaction_run_reactants runs on the reactants themselves.
 std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
-    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products);
+    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products,
+    bool copy_reactants);
 std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
     ChemicalReaction &rxn, const RWMol &reactant, unsigned reaction_idx);
 bool chemical_reaction_run_reactant_in_place(ChemicalReaction &rxn,
