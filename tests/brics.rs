@@ -1065,3 +1065,31 @@ fn breaking_keeps_coordinates() -> Result<()> {
     );
     Ok(())
 }
+
+// A Rust addition: each thread runs reactions and patterns it built itself.
+#[test]
+fn threads_agree() -> Result<()> {
+    let smiles = "CCCOCc1cc(c2ncccc2)ccc1";
+    let expected = (brics_decompose(&m(smiles))?, find_brics_bonds(&m(smiles))?);
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || {
+            let mol = m(smiles);
+            let first = (
+                brics_decompose(&mol).unwrap(),
+                find_brics_bonds(&mol).unwrap(),
+            );
+            assert_eq!(
+                (
+                    brics_decompose(&mol).unwrap(),
+                    find_brics_bonds(&mol).unwrap()
+                ),
+                first
+            );
+            first
+        })
+        .join()
+        .unwrap();
+        assert_eq!(found, expected);
+    }
+    Ok(())
+}

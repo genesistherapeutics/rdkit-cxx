@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+- `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
+  patterns and reactions once per thread, not on every call: `qed`, the
+  `fr_*` counts (85 of `calc_mol_descriptors`' 217 descriptors),
+  `find_brics_bonds`, and the `brics_decompose` functions. Results are
+  unchanged. The functions that return patterns (`qed::acceptors`,
+  `brics::reactions`, and the rest) still return new ones.
+
 ## 2026.9.2
 
 ### Fixes
