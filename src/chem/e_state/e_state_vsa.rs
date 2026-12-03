@@ -15,6 +15,7 @@
 
 use crate::Result;
 use crate::chem::Mol;
+use crate::chem::descriptors::shared_vector;
 use crate::chem::e_state::e_state::e_state_indices;
 use crate::chem::mol_surf::labute_helper;
 use crate::py::bisect_right;
@@ -81,7 +82,7 @@ macro_rules! bins {
                 "`]. Mirrors `EState_VSA.", $python, "`."
             )]
             pub fn $name(mol: &Mol) -> Result<f64> {
-                Ok($vector(mol)?[$index])
+                Ok(shared_vector(mol, stringify!($vector), || $vector(mol))?[$index])
             }
         )*
     };

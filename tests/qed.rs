@@ -147,3 +147,19 @@ fn constants_match_python() {
     );
     assert_eq!(aliphatic_rings().get_num_atoms(), 1);
 }
+
+// A Rust addition: each thread matches patterns it parsed itself.
+#[test]
+fn threads_agree() {
+    let smiles = "N=C(CCSCc1csc(N=C(N)N)n1)NS(N)(=O)=O";
+    let expected = qed(&mol(smiles)).unwrap();
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || {
+            let m = mol(smiles);
+            (qed(&m).unwrap(), qed(&m).unwrap())
+        })
+        .join()
+        .unwrap();
+        assert_eq!(found, (expected, expected));
+    }
+}

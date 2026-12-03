@@ -15,6 +15,7 @@
 //! its bin as a defaulted second argument; here each function is its bin.
 
 use crate::Result;
+use crate::chem::descriptors::shared_vector;
 use crate::chem::rd_mol_descriptors as descriptors;
 use crate::chem::rd_partial_charges::compute_gasteiger_charges;
 use crate::chem::{BondType, Mol};
@@ -175,7 +176,7 @@ macro_rules! vsa_bins {
                 " (from 0) of [`", $bins, "`]. Mirrors `MolSurf.", $python, "`."
             )]
             pub fn $name(mol: &Mol) -> Result<f64> {
-                Ok($vector(mol)?[$index])
+                Ok(shared_vector(mol, stringify!($vector), || $vector(mol))?[$index])
             }
         )*
     };

@@ -14,7 +14,9 @@
 //! names. Python's `force` arguments and the results it caches on the
 //! molecule are not ported: every call computes its result afresh.
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Result;
@@ -91,7 +93,10 @@ pub fn num_radical_electrons(mol: &Mol) -> u64 {
 /// Python's answers).
 fn charge_descriptors(mol: &Mol) -> Result<(f64, f64)> {
     let (mut min_chg, mut max_chg) = (500.0, -500.0);
-    for chg in mol_surf::gasteiger_charges(mol)? {
+    let charges = shared_vector(mol, "gasteiger_charges", || {
+        mol_surf::gasteiger_charges(mol)
+    })?;
+    for chg in charges {
         // Python's min(chg, minChg) and max(chg, maxChg).
         min_chg = if min_chg < chg { min_chg } else { chg };
         max_chg = if max_chg > chg { max_chg } else { chg };
@@ -168,7 +173,8 @@ mod vector {
         ($function:path: $($name:ident = $index:literal,)*) => {
             $(
                 pub(super) fn $name(mol: &Mol) -> Result<f64> {
-                    Ok($function(mol).map_or(f64::NAN, |values| values[$index]))
+                    Ok(shared_vector(mol, stringify!($function), || $function(mol))
+                        .map_or(f64::NAN, |values| values[$index]))
                 }
             )*
         };
@@ -1605,10 +1611,72 @@ pub fn setup_autocorr_descriptors() {
     AUTOCORR.store(true, Ordering::Relaxed);
 }
 
+type SharedVectors = HashMap<&'static str, Result<Vec<f64>>>;
+
+thread_local! {
+    /// The molecule `calc_mol_descriptors` is describing on this thread, and
+    /// the vectors computed for it so far, by name.
+    static SHARED: RefCell<Option<(*const Mol, SharedVectors)>> = const { RefCell::new(None) };
+}
+
+/// Keeps `shared_vector`'s vectors for a molecule while it lives. The
+/// molecule stays borrowed, so it is the one at that address, unchanged.
+struct SharedScope<'m> {
+    outer: Option<(*const Mol, SharedVectors)>,
+    mol: PhantomData<&'m Mol>,
+}
+
+impl<'m> SharedScope<'m> {
+    fn new(mol: &'m Mol) -> SharedScope<'m> {
+        SharedScope {
+            outer: SHARED.replace(Some((mol, HashMap::new()))),
+            mol: PhantomData,
+        }
+    }
+}
+
+impl Drop for SharedScope<'_> {
+    fn drop(&mut self) {
+        SHARED.set(self.outer.take());
+    }
+}
+
+/// A vector that several descriptors are entries or functions of: computed
+/// once while `calc_mol_descriptors` describes `mol`, and anew otherwise.
+/// Python computes these once by caching them on the molecule, which no
+/// molecule here does between calls (CONVENTIONS.md U8).
+pub(crate) fn shared_vector(
+    mol: &Mol,
+    name: &'static str,
+    compute: impl FnOnce() -> Result<Vec<f64>>,
+) -> Result<Vec<f64>> {
+    let found = SHARED.with_borrow(|shared| match shared {
+        Some((described, vectors)) if std::ptr::eq(*described, mol) => {
+            Some(vectors.get(name).cloned())
+        }
+        _ => None,
+    });
+    match found {
+        None => compute(),
+        Some(Some(vector)) => vector,
+        Some(None) => {
+            // Not borrowed while `compute` runs, which may share vectors too.
+            let vector = compute();
+            SHARED.with_borrow_mut(|shared| {
+                if let Some((_, vectors)) = shared {
+                    vectors.insert(name, vector.clone());
+                }
+            });
+            vector
+        }
+    }
+}
+
 /// Every descriptor of [`desc_list`], by name, with `None` for one that
 /// fails, in the order of Python's dictionary: `desc_list`'s, each name
 /// once, where it first appears. Mirrors `Descriptors.CalcMolDescriptors`.
 pub fn calc_mol_descriptors(mol: &Mol) -> Vec<(&'static str, Option<f64>)> {
+    let _shared = SharedScope::new(mol);
     let mut seen = HashSet::new();
     desc_list()
         .into_iter()

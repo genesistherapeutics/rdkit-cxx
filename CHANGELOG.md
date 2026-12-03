@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+- `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
+  patterns and reactions once per thread, not on every call: `qed`, the
+  `fr_*` counts (85 of `calc_mol_descriptors`' 217 descriptors),
+  `find_brics_bonds`, and the `brics_decompose` functions. Results are
+  unchanged. The functions that return patterns (`qed::acceptors`,
+  `brics::reactions`, and the rest) still return new ones.
+- `calc_mol_descriptors` computes once per molecule the vectors several of
+  its descriptors are entries or functions of, as Python does by caching
+  them on the molecule: the BCUT2D, SlogP_VSA, SMR_VSA, PEOE_VSA, EState_VSA,
+  and VSA_EState vectors, the Crippen logP and MR, the EState indices, the
+  Gasteiger charges, and the coefficients `Ipc` and `AvgIpc` share. Results
+  are unchanged, and each descriptor's own function still computes afresh
+  (CONVENTIONS.md U8).
+- The `brics_decompose` functions run each reaction on the fragment itself,
+  as Python does, not on a copy made for every reaction. The fragments'
+  SMILES are unchanged. The leaf fragments `brics_decompose_return_mols`
+  returns no longer carry the atom bookmarks a reaction leaves on its
+  products: RDKit clears a reactant's, as it does Python's.
+
 ## 2026.9.2
 
 ### Fixes
