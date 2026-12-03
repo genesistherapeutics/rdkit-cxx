@@ -191,3 +191,19 @@ fn partial_charges_match_python() {
     assert!(max_partial_charge(&m).unwrap().is_nan());
     assert!(min_partial_charge(&m).unwrap().is_nan());
 }
+
+// A Rust addition: the vectors calc_mol_descriptors computes once give each
+// descriptor the value its function computes alone, molecule after molecule.
+#[test]
+fn calc_mol_descriptors_shares_vectors() {
+    for smiles in ["CC(=O)Nc1ccc(O)cc1", "OC(=O)C1CC1[N+](=O)[O-]", "CC[Pu]"] {
+        let m = mol(smiles);
+        let alone: BTreeMap<&str, Option<u64>> = desc_list()
+            .into_iter()
+            .map(|(name, function)| (name, function(&m).ok().map(f64::to_bits)))
+            .collect();
+        for (name, value) in calc_mol_descriptors(&m) {
+            assert_eq!(value.map(f64::to_bits), alone[name], "{smiles} {name}");
+        }
+    }
+}

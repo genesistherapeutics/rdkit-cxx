@@ -19,6 +19,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
+use crate::chem::descriptors::shared_vector;
 use crate::chem::rd_mol_descriptors as descriptors;
 use crate::chem::{
     GetDistanceMatrixParams, Mol, get_adjacency_matrix, get_distance_matrix_with_params,
@@ -124,29 +125,32 @@ pub fn ipc(mol: &Mol) -> Result<f64> {
 /// for a `d_mat` that is not one row and column per atom.
 pub fn ipc_with_params(mol: &Mol, params: &IpcParams) -> Result<f64> {
     let n = mol.get_num_atoms() as usize;
-    let computed;
-    let d_mat = match &params.d_mat {
-        Some(d_mat) if !params.force_d_mat => d_mat,
-        _ => {
-            computed = distance_matrix(mol, false)?;
-            &computed
-        }
+    let c_poly = match &params.d_mat {
+        Some(d_mat) if !params.force_d_mat => ipc_coefficients(d_mat, n)?,
+        _ => shared_vector(mol, "ipc_coefficients", || {
+            ipc_coefficients(&distance_matrix(mol, false)?, n)
+        })?,
     };
-    check_square(d_mat, n)?;
-    let adj_mat: Vec<Vec<f64>> = d_mat
-        .iter()
-        .map(|row| row.iter().map(|&d| f64::from(u8::from(d == 1.0))).collect())
-        .collect();
-    let c_poly: Vec<f64> = characteristic_polynomial(&adj_mat)
-        .into_iter()
-        .map(f64::abs)
-        .collect();
     let entropy = info_entropy(&c_poly)?;
     if params.avg {
         Ok(entropy)
     } else {
         Ok(c_poly.iter().sum::<f64>() * entropy)
     }
+}
+
+/// The magnitudes of the coefficients of the characteristic polynomial of
+/// the adjacency matrix that `d_mat`'s entries of 1 are.
+fn ipc_coefficients(d_mat: &[Vec<f64>], n: usize) -> Result<Vec<f64>> {
+    check_square(d_mat, n)?;
+    let adj_mat: Vec<Vec<f64>> = d_mat
+        .iter()
+        .map(|row| row.iter().map(|&d| f64::from(u8::from(d == 1.0))).collect())
+        .collect();
+    Ok(characteristic_polynomial(&adj_mat)
+        .into_iter()
+        .map(f64::abs)
+        .collect())
 }
 
 /// Parameters for `avg_ipc_with_params`, with Python's defaults (A2).
