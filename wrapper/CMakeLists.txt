@@ -207,9 +207,8 @@ set(RDKIT_CXX_RDKIT_TARGETS
   RDInchiLib
 )
 
-# DetermineBonds' Hückel option reads YAeHMOP's parameter table, and
-# rdEHTTools calls its routines; RDKit has them when it was built with
-# YAeHMOP.
+# rdEHTTools, and DetermineBonds' Hückel option through it, call YAeHMOP's
+# routines; RDKit has them when it was built with YAeHMOP.
 if(TARGET RDKit::EHTLib)
   list(APPEND RDKIT_CXX_RDKIT_TARGETS EHTLib)
 endif()

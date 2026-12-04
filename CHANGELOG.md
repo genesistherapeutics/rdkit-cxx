@@ -56,6 +56,22 @@
     digits left beyond roughly 80 atoms. Below that the two agree to
     rounding.
 
+### Fixes
+
+- `rd_determine_bonds`: the Hückel option (`use_hueckel`) of
+  `determine_connectivity_with_params` and `determine_bonds_with_params` no
+  longer runs RDKit's `EHTTools::runMol`, whose YAeHMOP driver read outside
+  the orbital energies for any molecule with one or two electrons or with
+  every orbital full (H2 already) and used its temporary files after closing
+  them; the checks in front of it could not exclude either. The wrapper takes
+  the reduced overlap populations from `rd_eht_tools::run_mol` and bonds the
+  atoms RDKit's `connectivityHueckel` bonds. The bonds, bond orders, and
+  charges equal Python's for the 29 reference cases
+  (`tests/data/hueckel_expected.py`), and the option now has `run_mol`'s
+  limits: it is `Error::Value`, with the molecule left as it was, for the
+  elements `run_mol` refuses, and it reads YAeHMOP's built-in parameters, so
+  it works without `RDBASE` and ignores `BIND_PARM_FILE`.
+
 ### Bindings
 
 - `chem::rd_eht_tools`: `run_mol`, `run_mol_with_params`, and `EHTResults`,

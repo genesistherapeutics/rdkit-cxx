@@ -263,7 +263,9 @@ file's line count.
   is. RDKit's extended Hückel `runMol` reads files it has closed, and the
   YAeHMOP driver it calls reads outside its buffers, so
   `rd_eht_tools::run_mol` calls YAeHMOP's matrix and population routines
-  itself and does the driver's steps between them with every index checked.
+  itself and does the driver's steps between them with every index checked,
+  and the Hückel option of `rd_determine_bonds` bonds atoms by its
+  populations.
   maeparser, which RDKit reads Maestro files with, reads past its buffer on
   malformed text, and RDKit's `MaeMolSupplier` trusts what it returns, so
   `rdmolfiles::MaeMolSupplier` is a Rust port of both.
@@ -390,7 +392,8 @@ Other limits:
   zero exponent (35 of the 103 in its table), a charge that leaves no
   electrons or more than two per orbital, and an overlap matrix that is not
   positive definite. It reads YAeHMOP's built-in parameters, not the file
-  `BIND_PARM_FILE` names.
+  `BIND_PARM_FILE` names. The Hückel option of `rd_determine_bonds` uses it,
+  so it has the same limits.
 - `rdmolfiles::MaeMolSupplier` is this crate's reader, not maeparser: it
   reads the whole input into memory, `len` is `Error::Runtime` for text that
   cannot be parsed (Python's does not return), `get` is `Error::Runtime` for

@@ -23,14 +23,16 @@
 //! from connect-the-dots any monomer info that is not PDB residue info,
 //! which RDKit would read as one.
 //!
-//! The Hückel option runs YAeHMOP, which needs `RDBASE` set to RDKit's
-//! `share/RDKit` directory, or `BIND_PARM_FILE` to an EHT parameter file:
-//! without them it reads the parameter file it was built with, and frees
-//! memory twice when that is missing, as conda-forge's is, so the functions
-//! refuse it. YAeHMOP exits the process for input it cannot handle, and the
-//! functions check that input first: no dummy atoms, parameters for every
-//! element, at least one electron and at most two per orbital, at most 46340
-//! orbitals, and a parameter file it reads safely.
+//! The Hückel option does not run RDKit's `EHTTools::runMol`, which reads
+//! outside its buffers for molecules as small as H2. It takes the reduced
+//! overlap populations from
+//! [`rd_eht_tools::run_mol`](crate::chem::rd_eht_tools::run_mol) and bonds
+//! the atoms RDKit bonds, those whose population is at least 0.15, so the
+//! bonds are Python's and the limits are `run_mol`'s: `Error::Value` for a
+//! dummy atom, an element YAeHMOP's routines cannot take, a charge that
+//! leaves no electrons or more than two per orbital, and more than 46340
+//! orbitals, with the molecule left as it was. The parameters are YAeHMOP's
+//! built-in table; `RDBASE` and `BIND_PARM_FILE` are not read.
 //!
 //! Finding bond orders swaps the process's SIGINT handler for RDKit's, so
 //! one such call runs at a time in the process. RDKit's handler stops the
@@ -76,7 +78,8 @@ pub fn determine_connectivity(mol: &mut Mol) -> Result<()> {
 
 /// Mirrors `rdDetermineBonds.DetermineConnectivity(mol, useHueckel, charge,
 /// covFactor, useVdw)`. The Hückel method sets the first atom's formal
-/// charge to `charge`; without YAeHMOP in RDKit it is `Error::Value`.
+/// charge to `charge`; without YAeHMOP in RDKit it is `Error::Value`, as it
+/// is for a molecule `rd_eht_tools::run_mol` refuses.
 pub fn determine_connectivity_with_params(
     mol: &mut Mol,
     params: &DetermineConnectivityParams,
