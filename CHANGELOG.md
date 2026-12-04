@@ -157,6 +157,11 @@
   `fragment_on_brics_bonds`, and the `molzip` functions return the molecule
   RDKit makes, not a copy of it, which halves the copies `SaltRemover` makes
   for each salt it tries. Results are unchanged.
+- The `similarity_maps` Morgan fingerprint functions keep a probe's
+  fingerprint and its atoms' bits while
+  `get_atomic_weights_for_fingerprint` or `get_atomic_weights_for_model`
+  weighs its atoms, as the RDKit and atom-pair ones do, where they computed
+  both again for every atom. Results are unchanged.
 
 ## 2026.9.2
 

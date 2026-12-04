@@ -685,9 +685,9 @@ fn color_maps_are_rounded_as_python_rounds_them() {
 }
 
 /// The fingerprints `fp` gives while the weights of the probe's atoms are
-/// computed (when the RDKit and atom-pair functions take each atom's bits
-/// from the full fingerprint), and its weights, against the fingerprints
-/// it gives outside, and the weights computed from those.
+/// computed (when the RDKit, atom-pair, and Morgan functions take each
+/// atom's bits from the full fingerprint), and its weights, against the
+/// fingerprints it gives outside, and the weights computed from those.
 fn assert_weights_unchanged<F: PartialEq + std::fmt::Debug>(
     ref_mol: &Mol,
     probe_mol: &Mol,
@@ -722,8 +722,9 @@ fn assert_weights_unchanged<F: PartialEq + std::fmt::Debug>(
     assert_eq!(model, expected);
 }
 
-// The RDKit and atom-pair fingerprints keep the probe's full fingerprint
-// while its atoms are weighed; the weights are those computed without.
+// The RDKit, atom-pair, and Morgan fingerprints keep the probe's full
+// fingerprint while its atoms are weighed; the weights are those computed
+// without.
 #[test]
 fn kept_fingerprints_give_the_same_weights() {
     let big = mol_from_smiles(&format!(
@@ -767,6 +768,16 @@ fn kept_fingerprints_give_the_same_weights() {
             ..Default::default()
         },
     ];
+    let morgans = [
+        GetMorganFingerprintParams::default(),
+        GetMorganFingerprintParams {
+            radius: 3,
+            n_bits: 512,
+            use_features: true,
+            use_chirality: true,
+            ..Default::default()
+        },
+    ];
     for (ref_mol, probe_mol) in &mols {
         for params in &aps {
             let with = |i| GetAPFingerprintParams {
@@ -802,6 +813,24 @@ fn kept_fingerprints_give_the_same_weights() {
                 probe_mol,
                 |m: &Mol, i| get_rdk_fingerprint_with_params(m, &with(i)),
                 tanimoto_similarity,
+            );
+        }
+        for params in &morgans {
+            let with = |i| GetMorganFingerprintParams {
+                atom_id: i,
+                ..params.clone()
+            };
+            assert_weights_unchanged(
+                ref_mol,
+                probe_mol,
+                |m: &Mol, i| get_morgan_fingerprint_with_params(m, &with(i)),
+                dice_similarity,
+            );
+            assert_weights_unchanged(
+                ref_mol,
+                probe_mol,
+                |m: &Mol, i| get_morgan_fingerprint_count_with_params(m, &with(i)),
+                dice_similarity_sparse_int_vect,
             );
         }
     }
