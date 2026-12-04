@@ -27,7 +27,7 @@ those bindings, and computes what Python computes: `rdkit.Chem.QED` is
 Coverage: every name in RDKit 2026.09's Python interface, in its compiled
 modules and its Python modules, has a Rust counterpart or a recorded reason it
 has none ([Parity](#parity)). Of the 4,039 names the compiled modules expose,
-3,479 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
+3,488 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
 rest are Python-ecosystem glue (pandas, Jupyter, PyMOL, Windows COM), legacy
 code whose replacement is bound (the sping canvases, the Python MCS search),
 command-line plumbing, Python protocol hooks, or deprecated.
@@ -264,6 +264,9 @@ file's line count.
   YAeHMOP driver it calls reads outside its buffers, so
   `rd_eht_tools::run_mol` calls YAeHMOP's matrix and population routines
   itself and does the driver's steps between them with every index checked.
+  maeparser, which RDKit reads Maestro files with, reads past its buffer on
+  malformed text, and RDKit's `MaeMolSupplier` trusts what it returns, so
+  `rdmolfiles::MaeMolSupplier` is a Rust port of both.
 
 ### Threads and RDKit's global state
 
@@ -388,6 +391,14 @@ Other limits:
   electrons or more than two per orbital, and an overlap matrix that is not
   positive definite. It reads YAeHMOP's built-in parameters, not the file
   `BIND_PARM_FILE` names.
+- `rdmolfiles::MaeMolSupplier` is this crate's reader, not maeparser: it
+  reads the whole input into memory, `len` is `Error::Runtime` for text that
+  cannot be parsed (Python's does not return), `get` is `Error::Runtime` for
+  a structure that cannot be built (Python gives `None`), and it refuses,
+  with `Error::Runtime`, what RDKit reads unsafely: an unknown bond order or
+  atomic number, an integer that does not fit, and a chirality label that is
+  cut short or names a neighbor twice. A coordinate can differ from Python's
+  in its last digit, as maeparser does not round to the nearest double.
 - Windows is not supported yet.
 
 ## Parity

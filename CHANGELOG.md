@@ -71,6 +71,15 @@
   from actinium except thorium and uranium) whose parameters have an orbital
   YAeHMOP's routines cannot take. `wrapper/third_party/yaehmop` holds the three
   YAeHMOP headers the conda packages leave out.
+- `chem::rdmolfiles::MaeMolSupplier`, the reader of Schrödinger Maestro
+  files, which was unbound because maeparser, which RDKit reads them with,
+  reads past its buffer and overflows its integers on malformed text, and
+  RDKit's supplier trusts what it returns (a bond order outside its table, an
+  atom number of `INT_MIN`, a chirality label without its fields). The
+  supplier is a Rust port of both, with no C++ of its own: the molecules,
+  properties, and errors equal Python's for RDKit's Maestro test files and
+  one written for the columns they lack (`tests/mae_mol_supplier.rs`), and
+  malformed text is `Error::Runtime`.
 
 ### Performance
 

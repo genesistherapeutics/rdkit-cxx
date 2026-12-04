@@ -16503,47 +16503,48 @@ rust = ["rdkit_cxx::chem::rdmolfiles::has_chem_draw_cdx_support"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.SetData"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::set_data", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::set_data_with_params"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__enter__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+reason = "Python's context-manager protocol: the supplier is returned as is"
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__exit__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+reason = "Python's context-manager protocol: __exit__ closes the input, as dropping the supplier does"
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__getitem__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::get"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__init__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::default", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::new", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::new_with_params", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::from_fileobj", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::from_fileobj_with_params"]
+rust_generics = ["", "<&str>", "<&str>", "<std::fs::File>", "<std::fs::File>"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__iter__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::mols"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__len__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::len"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__next__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMols::next"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.atEnd"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::at_end"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.reset"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::reset"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeWriter"
