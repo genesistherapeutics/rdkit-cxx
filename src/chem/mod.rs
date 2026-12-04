@@ -54,6 +54,7 @@ pub mod rd_depictor;
 pub mod rd_deprotect;
 pub mod rd_determine_bonds;
 pub mod rd_dist_geom;
+pub mod rd_eht_tools;
 pub mod rd_enumerate_stereoisomers;
 pub mod rd_fingerprint_generator;
 pub mod rd_fmcs;

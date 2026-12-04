@@ -27,7 +27,7 @@ those bindings, and computes what Python computes: `rdkit.Chem.QED` is
 Coverage: every name in RDKit 2026.09's Python interface, in its compiled
 modules and its Python modules, has a Rust counterpart or a recorded reason it
 has none ([Parity](#parity)). Of the 4,039 names the compiled modules expose,
-3,467 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
+3,479 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
 rest are Python-ecosystem glue (pandas, Jupyter, PyMOL, Windows COM), legacy
 code whose replacement is bound (the sping canvases, the Python MCS search),
 command-line plumbing, Python protocol hooks, or deprecated.
@@ -256,10 +256,14 @@ file's line count.
   environment variables, so their setters are `unsafe fn`s with
   `std::env::set_var`'s contract (U5).
 - **Unbound names:** some RDKit functions can't be made safe from outside,
-  such as a parser that corrupts memory on malformed input, or code that
-  reads files after closing them. These are left unbound. Their entries in
-  `inventory/manifest.toml` give the reason, and the crash it was confirmed
-  by in the Python build.
+  such as a parser that corrupts memory on malformed input. These are left
+  unbound. Their entries in `inventory/manifest.toml` give the reason, and
+  the crash it was confirmed by in the Python build.
+- **Steps the crate does itself:** where the unsafe step can be replaced, it
+  is. RDKit's extended Hückel `runMol` reads files it has closed, and the
+  YAeHMOP driver it calls reads outside its buffers, so
+  `rd_eht_tools::run_mol` calls YAeHMOP's matrix and population routines
+  itself and does the driver's steps between them with every index checked.
 
 ### Threads and RDKit's global state
 
@@ -377,6 +381,13 @@ Other limits:
 - Checks refuse some input Python accepts where RDKit would read it
   unsafely, such as substance-group parent chains that span molecules, or
   InChI options outside structure perception.
+- `rd_eht_tools::run_mol` returns `Error::Value` where Python's `RunMol`
+  exits the process, crashes, or returns numbers without meaning: for
+  elements whose YAeHMOP parameters have no s orbital or an orbital with a
+  zero exponent (35 of the 103 in its table), a charge that leaves no
+  electrons or more than two per orbital, and an overlap matrix that is not
+  positive definite. It reads YAeHMOP's built-in parameters, not the file
+  `BIND_PARM_FILE` names.
 - Windows is not supported yet.
 
 ## Parity

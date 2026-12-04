@@ -56,6 +56,22 @@
     digits left beyond roughly 80 atoms. Below that the two agree to
     rounding.
 
+### Bindings
+
+- `chem::rd_eht_tools`: `run_mol`, `run_mol_with_params`, and `EHTResults`,
+  the extended Hückel calculations of `rdkit.Chem.rdEHTTools`, which were
+  unbound because RDKit's `runMol` reads files it has closed and YAeHMOP's
+  driver exits the process or reads outside its buffers (for hydrogen
+  already). The wrapper calls YAeHMOP's routines for the overlap matrix, the
+  Hamiltonian, and the population analyses on its own buffers, and does the
+  driver's other steps itself with every index checked. Results equal
+  Python's for the 80 reference molecules Python finishes
+  (`tests/rd_eht_tools.rs`); molecules Python exits on are `Error::Value`,
+  and so are 16 elements (gadolinium, hafnium, francium, and the actinides
+  from actinium except thorium and uranium) whose parameters have an orbital
+  YAeHMOP's routines cannot take. `wrapper/third_party/yaehmop` holds the three
+  YAeHMOP headers the conda packages leave out.
+
 ### Performance
 
 - `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS

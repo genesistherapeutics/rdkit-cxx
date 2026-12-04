@@ -138,6 +138,7 @@ set(RDKIT_CXX_SOURCES
   src/synthon_space_search.cpp
   src/inchi.cpp
   src/trajectory.cpp
+  src/eht.cpp
 )
 
 # RDKit targets the wrappers link, without the RDKit:: prefix (B4).
@@ -206,8 +207,9 @@ set(RDKIT_CXX_RDKIT_TARGETS
   RDInchiLib
 )
 
-# DetermineBonds' Hückel option reads YAeHMOP's parameter table, which
-# RDKit has when it was built with YAeHMOP.
+# DetermineBonds' Hückel option reads YAeHMOP's parameter table, and
+# rdEHTTools calls its routines; RDKit has them when it was built with
+# YAeHMOP.
 if(TARGET RDKit::EHTLib)
   list(APPEND RDKIT_CXX_RDKIT_TARGETS EHTLib)
 endif()

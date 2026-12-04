@@ -8483,51 +8483,55 @@ name_exception = "the version stays a suffix: sr_etkdg_v3"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetAtomicCharges"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_atomic_charges"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetHamiltonian"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_hamiltonian"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetOrbitalEnergies"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_orbital_energies"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetOverlapMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_overlap_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetReducedChargeMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_reduced_charge_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetReducedOverlapPopulationMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_reduced_overlap_population_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.fermiEnergy"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::fermi_energy"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.numElectrons"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::num_electrons"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.numOrbitals"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::num_orbitals"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.totalEnergy"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::total_energy"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.RunMol"
-reason = "not bound: RDKit's EHTTools::runMol (External/YAeHMOP/EHTTools.cpp) fcloses its two temporary files and then, destroying their Tempfile holders, reads each closed FILE through fileno and fcloses it again whenever that descriptor number is open: a use after free on every call (valgrind reports the reads in Python), and a double free once another thread reuses the descriptor, which no check of the input can prevent (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::run_mol", "rdkit_cxx::chem::rd_eht_tools::run_mol_with_params"]
 
 [[entry]]
 python = "rdkit.Chem.rdEnumerateStereoisomers.StereoEnumerationOptions"

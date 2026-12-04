@@ -50,3 +50,6 @@ Made from RDKit's source tree with its Python package (RDKit 2026.09.1):
 - `calc_mol_descriptors.tsv`: `Descriptors.CalcMolDescriptors` (RDKit
   2026.09.3) of a set of molecules, one row each, with the `repr` of each value
   and `None` where a descriptor failed (`tests/descriptors.rs`)
+- `eht_expected.txt`: molecules and `rdEHTTools.RunMol`'s results (RDKit
+  2026.09.3) for them, with the exit status of the Python process that ran
+  each, written by `eht_expected.py` (`tests/rd_eht_tools.rs`)
