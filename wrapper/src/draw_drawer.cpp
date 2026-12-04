@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -153,6 +154,22 @@ constexpr double kMaxGlyphSize = 8.0;
 // factor sticks at the smallest denormal.
 constexpr double kMinComicLineLength = 0.06;
 
+// Whether check_font measured the font at this size before and found it
+// right; with record, notes that it has. Only the fonts compiled into RDKit
+// (DrawTextFT::setFontFile, where "" is Telex) are noted, since they never
+// change; a font file can between drawings, and is measured at each.
+bool measured_before(const std::string &font, double size, bool record) {
+  if (!(font.empty() || font == "BuiltinTelexRegular" ||
+        font == "BuiltinRobotoRegular")) {
+    return false;
+  }
+  static std::mutex mutex;
+  static std::set<std::pair<std::string, double>> measured;
+  std::lock_guard<std::mutex> lock(mutex);
+  const std::pair<std::string, double> key(font, size);
+  return record ? !measured.insert(key).second : measured.count(key) != 0;
+}
+
 // Loads the font as MolDraw2D::setupTextDrawer will (it then finds the font
 // loaded), and measures two of each byte's glyph: their width and height
 // must be finite and within kMaxGlyphSize font sizes (each).
@@ -161,10 +178,12 @@ void check_font(Drawer &d) {
     return;
   }
   auto &text = d.text->text_drawer();
+  std::string font = d.drawer->drawOptions().fontFile;
   try {
-    text.setFontFile(d.drawer->drawOptions().fontFile);
+    text.setFontFile(font);
   } catch (const std::runtime_error &) {
     text.setFontFile("");
+    font.clear();
     // setupTextDrawer then logs the default font's path, which throws
     // without $RDBASE; throwing it here leaves the drawer usable.
     static_cast<void>(text.getFontFile());
@@ -173,7 +192,8 @@ void check_font(Drawer &d) {
   text.setFontScale(1.0, true);
   const double size = text.fontSize();
   bool ok = std::isfinite(size) && size > 0;
-  for (int b = 0; ok && b < 256; ++b) {
+  const bool measured = ok && measured_before(font, size, false);
+  for (int b = 0; ok && !measured && b < 256; ++b) {
     const std::string pair(2, static_cast<char>(b));
     double x_min, y_min, x_max, y_max;
     const bool dont_split = true;
@@ -183,6 +203,9 @@ void check_font(Drawer &d) {
          (y_max - y_min) <= kMaxGlyphSize * size;
   }
   text.setFontScale(scale, true);
+  if (ok && !measured) {
+    measured_before(font, size, true);
+  }
   if (!ok) {
     // Free drawing (DrawString) draws with the font the text drawer has.
     text.setFontFile("");

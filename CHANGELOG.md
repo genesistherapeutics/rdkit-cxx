@@ -217,6 +217,9 @@
   reactants that have atom bookmarks, which RDKit clears on the molecules it
   runs, where they copied every reactant. The caller's molecules stay
   untouched and the products are unchanged.
+- Drawing with FreeType measures each of RDKit's built-in fonts once per
+  font size, where the check of the font measured it at every drawing; a
+  font file is still measured at each. The drawings are unchanged.
 
 ## 2026.9.2
 
