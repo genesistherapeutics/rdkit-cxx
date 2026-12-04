@@ -258,10 +258,7 @@ file's line count.
 - **Unbound names:** some RDKit functions can't be made safe from outside,
   such as a parser that corrupts memory on malformed input. These are left
   unbound. Their entries in `inventory/manifest.toml` give the reason, and
-  the crash it was confirmed by in the Python build. The CDXML reaction
-  readers (`reactions_from_cdxml_block`, `reactions_from_cdxml_file`), bound
-  before the ChemDraw SDK under them was found to read freed memory, keep
-  their signatures, read nothing, and return `Error::Value`.
+  the crash it was confirmed by in the Python build.
 - **Steps the crate does itself:** where the unsafe step can be replaced, it
   is. RDKit's extended Hückel `runMol` reads files it has closed, and the
   YAeHMOP driver it calls reads outside its buffers, so

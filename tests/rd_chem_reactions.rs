@@ -516,22 +516,6 @@ fn marvin_bonds_need_two_atoms() {
     ));
 }
 
-// RDKit's reader, the ChemDraw SDK, reads freed memory for some malformed
-// documents, so nothing is read, a file that does not exist included.
-#[test]
-fn cdxml() {
-    let params = ReactionsFromCDXMLBlockParams::default();
-    let missing = common::temp_path("missing.cdxml");
-    for result in [
-        reactions_from_cdxml_block("<CDXML></CDXML>"),
-        reactions_from_cdxml_block_with_params("<CDXML></CDXML>", &params),
-        reactions_from_cdxml_file(&missing),
-        reactions_from_cdxml_file_with_params(&missing, &params),
-    ] {
-        assert!(matches!(result, Err(Error::Value { .. })));
-    }
-}
-
 #[test]
 fn molecules_with_roles() {
     let rxn = amide();

@@ -7,21 +7,20 @@
 //! molecules with reaction roles, and PNG metadata.
 //!
 //! RDKit reads the reactions of a CDXML document through the ChemDraw SDK,
-//! which this crate does not call on input (see `ReactionsFromCDXMLBlock` in
-//! `inventory/manifest.toml`): the `reactions_from_cdxml` functions read
-//! nothing and are `Error::Value`.
+//! which this crate does not call on input, so they are not read here (see
+//! `ReactionsFromCDXMLBlock` in `inventory/manifest.toml`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use cxx::UniquePtr;
 
+use crate::Result;
 use crate::chem::rd_chem_reactions::ChemicalReaction;
 use crate::chem::{Mol, SmilesWriteParams};
 use crate::error::{expect_ok, to_string};
 use crate::ffi::chem_reactions::ffi;
 use crate::util::path_bytes;
-use crate::{Error, Result};
 
 /// Parameters for `reaction_from_smarts_with_params`, with Python's defaults
 /// (A2).
@@ -96,14 +95,6 @@ pub struct ReactionFromMrvBlockParams {
 /// Parameters for `reaction_from_mrv_file_with_params`: those of the block
 /// form. A Rust addition (A2).
 pub type ReactionFromMrvFileParams = ReactionFromMrvBlockParams;
-
-/// Parameters for `reactions_from_cdxml_block_with_params`, with Python's
-/// defaults (A2).
-pub type ReactionsFromCDXMLBlockParams = ReactionFromMrvBlockParams;
-
-/// Parameters for `reactions_from_cdxml_file_with_params`, with Python's
-/// defaults (A2).
-pub type ReactionsFromCDXMLFileParams = ReactionFromMrvBlockParams;
 
 /// Parameters for `reaction_to_rxn_block_with_params`, with Python's defaults
 /// (A2).
@@ -393,42 +384,6 @@ pub fn mrv_block_is_reaction(mrv_data: &str) -> Result<bool> {
 /// `rdChemReactions.MrvFileIsReaction`.
 pub fn mrv_file_is_reaction(filename: impl AsRef<Path>) -> Result<bool> {
     Ok(ffi::mrv_file_is_reaction(path_bytes(filename.as_ref()))?)
-}
-
-/// Always `Error::Value`, whatever the data. RDKit reads CDXML through the
-/// ChemDraw SDK, which for some malformed documents reads freed memory,
-/// overflows signed integers, or allocates until memory runs out, and no
-/// check of the text rules those out (CONVENTIONS.md U1). The Python name is
-/// `rdChemReactions.ReactionsFromCDXMLBlock`.
-pub fn reactions_from_cdxml_block(rxnblock: &str) -> Result<Vec<ChemicalReaction>> {
-    reactions_from_cdxml_block_with_params(rxnblock, &ReactionsFromCDXMLBlockParams::default())
-}
-
-/// Always `Error::Value`, as `reactions_from_cdxml_block`.
-pub fn reactions_from_cdxml_block_with_params(
-    _rxnblock: &str,
-    _params: &ReactionsFromCDXMLBlockParams,
-) -> Result<Vec<ChemicalReaction>> {
-    Err(Error::Value {
-        message: "CDXML is not read: RDKit's reader, the ChemDraw SDK, is not safe for \
-                  malformed documents"
-            .into(),
-    })
-}
-
-/// Always `Error::Value`, as `reactions_from_cdxml_block`; the file is not
-/// opened. The Python name is `rdChemReactions.ReactionsFromCDXMLFile`.
-pub fn reactions_from_cdxml_file(filename: impl AsRef<Path>) -> Result<Vec<ChemicalReaction>> {
-    reactions_from_cdxml_file_with_params(filename, &ReactionsFromCDXMLFileParams::default())
-}
-
-/// Always `Error::Value`, as `reactions_from_cdxml_block`; the file is not
-/// opened.
-pub fn reactions_from_cdxml_file_with_params(
-    _filename: impl AsRef<Path>,
-    params: &ReactionsFromCDXMLFileParams,
-) -> Result<Vec<ChemicalReaction>> {
-    reactions_from_cdxml_block_with_params("", params)
 }
 
 /// An MDL rxn block for a reaction, V2000 with the agents among the
