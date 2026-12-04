@@ -414,6 +414,27 @@ std::size_t InputScanner::feed(const char *bytes, std::size_t n) {
   const bool records = d_mol || d_smiles;
   for (std::size_t i = 0; i < n; ++i) {
     char c = bytes[i];
+    // The rest of a mol record's line that is not a V3000 one is only kept
+    // for end_record_line and counted, which the loop below would do a byte
+    // at a time; it stops where the hold check would fail.
+    if (d_mol && !d_smiles && c != '\n' && d_pos >= 7 &&
+        std::memcmp(d_head, kV30, 7) != 0) {
+      const auto *nl =
+          static_cast<const char *>(std::memchr(bytes + i, '\n', n - i));
+      std::size_t end = nl ? static_cast<std::size_t>(nl - bytes) : n;
+      if (d_record_held != UINT64_MAX) {
+        const auto limit = d_record_held + kMaxHeld;
+        end = limit < d_fed + i
+                  ? i
+                  : std::min<std::uint64_t>(end, limit - d_fed + 1);
+      }
+      if (end > i) {
+        d_line_text.append(bytes + i, end - i);
+        d_pos += end - i;
+        i = end - 1;
+        continue;
+      }
+    }
     if (records) {
       if (c == '\n') {
         // The offset of the next line, where end_record_line starts it.
