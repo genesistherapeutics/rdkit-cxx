@@ -7538,11 +7538,11 @@ name_exception = "V3K is one word: reaction_to_v3k_rxn_block"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReactionsFromCDXMLBlock"
-rust = ["rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_block", "rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_block_with_params"]
+reason = "not bound: with ChemDraw support, RDKit reads CDXML through the ChemDraw SDK (External/ChemDraw, about 40,000 lines parsing untrusted XML), as for rdmolfiles.MolsFromCDXML. Mutated copies of RDKit's CDXML test files make it read freed atoms (parseBond, through the page's map of atom ids), overflow signed integers (CDXDocument.cpp, CDXBond.cpp), and append to a list until memory runs out (CurvePoints and three more attributes), and it keeps global state without a lock, so no check of the text covers what it trusts (U1); the Rust functions of this name read nothing and return Error::Value"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReactionsFromCDXMLFile"
-rust = ["rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_file", "rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_file_with_params"]
+reason = "not bound: with ChemDraw support, RDKit reads CDXML through the ChemDraw SDK (External/ChemDraw, about 40,000 lines parsing untrusted XML), as for rdmolfiles.MolsFromCDXML. Mutated copies of RDKit's CDXML test files make it read freed atoms (parseBond, through the page's map of atom ids), overflow signed integers (CDXDocument.cpp, CDXBond.cpp), and append to a list until memory runs out (CurvePoints and three more attributes), and it keeps global state without a lock, so no check of the text covers what it trusts (U1); the Rust functions of this name read nothing and return Error::Value"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReduceProductToSideChains"

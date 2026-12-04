@@ -71,6 +71,18 @@
   limits: it is `Error::Value`, with the molecule left as it was, for the
   elements `run_mol` refuses, and it reads YAeHMOP's built-in parameters, so
   it works without `RDBASE` and ignores `BIND_PARM_FILE`.
+- `rd_chem_reactions`: `reactions_from_cdxml_block`,
+  `reactions_from_cdxml_file`, and their `_with_params` forms no longer read
+  anything and return `Error::Value` for every input. RDKit reads CDXML
+  through the ChemDraw SDK, and the checks in front of it (the atom maps,
+  the relevant cycles) did not cover what it trusts: for mutated copies of
+  RDKit's own CDXML test files it reads atoms it has freed (`parseBond`,
+  through the page's map of atom ids), overflows signed integers
+  (`CDXDocument.cpp`, `CDXBond.cpp`), and appends to a list until memory runs
+  out (`CurvePoints` and three more attributes, as the atom maps did), and it
+  keeps global state the wrapper did not lock. The functions stay so that
+  code calling them builds; the manifest lists `ReactionsFromCDXMLBlock` and
+  `ReactionsFromCDXMLFile` as not bound, with `MolsFromCDXML`.
 
 ### Bindings
 

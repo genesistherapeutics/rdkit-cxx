@@ -4,19 +4,24 @@
 // license that can be found in the LICENSE file.
 
 //! Reading and writing reactions: SMARTS and SMILES, rxn blocks, Marvin,
-//! CDXML, molecules with reaction roles, and PNG metadata.
+//! molecules with reaction roles, and PNG metadata.
+//!
+//! RDKit reads the reactions of a CDXML document through the ChemDraw SDK,
+//! which this crate does not call on input (see `ReactionsFromCDXMLBlock` in
+//! `inventory/manifest.toml`): the `reactions_from_cdxml` functions read
+//! nothing and are `Error::Value`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use cxx::UniquePtr;
 
-use crate::Result;
 use crate::chem::rd_chem_reactions::ChemicalReaction;
 use crate::chem::{Mol, SmilesWriteParams};
 use crate::error::{expect_ok, to_string};
 use crate::ffi::chem_reactions::ffi;
 use crate::util::path_bytes;
+use crate::{Error, Result};
 
 /// Parameters for `reaction_from_smarts_with_params`, with Python's defaults
 /// (A2).
@@ -165,18 +170,6 @@ fn reaction(
     ptr: std::result::Result<UniquePtr<ffi::ChemicalReaction>, cxx::Exception>,
 ) -> Result<ChemicalReaction> {
     Ok(ChemicalReaction::from_ffi(ptr?))
-}
-
-fn reactions(
-    list: std::result::Result<UniquePtr<ffi::ReactionList>, cxx::Exception>,
-) -> Result<Vec<ChemicalReaction>> {
-    let mut list = list?;
-    let size = expect_ok(ffi::reaction_list_size(
-        list.as_ref().expect("RDKit returned a null list"),
-    ));
-    Ok((0..size)
-        .map(|i| ChemicalReaction::from_ffi(expect_ok(ffi::reaction_list_take(list.pin_mut(), i))))
-        .collect())
 }
 
 /// Parses reaction SMARTS: `reactants>agents>products`, with atom maps
@@ -402,43 +395,40 @@ pub fn mrv_file_is_reaction(filename: impl AsRef<Path>) -> Result<bool> {
     Ok(ffi::mrv_file_is_reaction(path_bytes(filename.as_ref()))?)
 }
 
-/// The reactions in CDXML data, one per reaction step. Python returns an
-/// empty tuple for any failure; this returns RDKit's error. Mirrors
+/// Always `Error::Value`, whatever the data. RDKit reads CDXML through the
+/// ChemDraw SDK, which for some malformed documents reads freed memory,
+/// overflows signed integers, or allocates until memory runs out, and no
+/// check of the text rules those out (CONVENTIONS.md U1). The Python name is
 /// `rdChemReactions.ReactionsFromCDXMLBlock`.
 pub fn reactions_from_cdxml_block(rxnblock: &str) -> Result<Vec<ChemicalReaction>> {
     reactions_from_cdxml_block_with_params(rxnblock, &ReactionsFromCDXMLBlockParams::default())
 }
 
-/// Mirrors `rdChemReactions.ReactionsFromCDXMLBlock(rxnblock, sanitize,
-/// removeHs)`.
+/// Always `Error::Value`, as `reactions_from_cdxml_block`.
 pub fn reactions_from_cdxml_block_with_params(
-    rxnblock: &str,
-    params: &ReactionsFromCDXMLBlockParams,
+    _rxnblock: &str,
+    _params: &ReactionsFromCDXMLBlockParams,
 ) -> Result<Vec<ChemicalReaction>> {
-    reactions(ffi::reactions_from_cdxml_block(
-        rxnblock,
-        params.sanitize,
-        params.remove_hs,
-    ))
+    Err(Error::Value {
+        message: "CDXML is not read: RDKit's reader, the ChemDraw SDK, is not safe for \
+                  malformed documents"
+            .into(),
+    })
 }
 
-/// The reactions in a CDXML file. A file that cannot be opened is
-/// `Error::Os`. Mirrors `rdChemReactions.ReactionsFromCDXMLFile`.
+/// Always `Error::Value`, as `reactions_from_cdxml_block`; the file is not
+/// opened. The Python name is `rdChemReactions.ReactionsFromCDXMLFile`.
 pub fn reactions_from_cdxml_file(filename: impl AsRef<Path>) -> Result<Vec<ChemicalReaction>> {
     reactions_from_cdxml_file_with_params(filename, &ReactionsFromCDXMLFileParams::default())
 }
 
-/// Mirrors `rdChemReactions.ReactionsFromCDXMLFile(filename, sanitize,
-/// removeHs)`.
+/// Always `Error::Value`, as `reactions_from_cdxml_block`; the file is not
+/// opened.
 pub fn reactions_from_cdxml_file_with_params(
-    filename: impl AsRef<Path>,
+    _filename: impl AsRef<Path>,
     params: &ReactionsFromCDXMLFileParams,
 ) -> Result<Vec<ChemicalReaction>> {
-    reactions(ffi::reactions_from_cdxml_file(
-        path_bytes(filename.as_ref()),
-        params.sanitize,
-        params.remove_hs,
-    ))
+    reactions_from_cdxml_block_with_params("", params)
 }
 
 /// An MDL rxn block for a reaction, V2000 with the agents among the

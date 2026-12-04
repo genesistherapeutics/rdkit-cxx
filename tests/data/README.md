@@ -7,7 +7,6 @@ entry says otherwise:
   `Code/DataStructs/testData`
 - `boronic1.rxn`: `rdkit/Chem/SimpleEnum/test_data`
 - `reaction1.no_metadata.png`: `Code/GraphMol/ChemReactions/testData`
-- `rxn1.cdxml`: `Code/GraphMol/test_data/CDXML`, with a final newline added
 - `AlexRxn.mrv`: `Code/GraphMol/MarvinParse/test_data`, with a final newline
   added
 - `RiboseFullname.mol`: `Code/GraphMol/FileParsers/test_data/macromols`, with

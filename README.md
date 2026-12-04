@@ -258,7 +258,10 @@ file's line count.
 - **Unbound names:** some RDKit functions can't be made safe from outside,
   such as a parser that corrupts memory on malformed input. These are left
   unbound. Their entries in `inventory/manifest.toml` give the reason, and
-  the crash it was confirmed by in the Python build.
+  the crash it was confirmed by in the Python build. The CDXML reaction
+  readers (`reactions_from_cdxml_block`, `reactions_from_cdxml_file`), bound
+  before the ChemDraw SDK under them was found to read freed memory, keep
+  their signatures, read nothing, and return `Error::Value`.
 - **Steps the crate does itself:** where the unsafe step can be replaced, it
   is. RDKit's extended Hückel `runMol` reads files it has closed, and the
   YAeHMOP driver it calls reads outside its buffers, so
@@ -357,11 +360,11 @@ Other limits:
   bonds, or with normalizations that change rings, and with normalizations
   that bond atoms anew for any molecule; the tautomer hashes for such a
   molecule with zero-order, dative or hydrogen bonds; query SLN with more
-  than 31 ring closures, counted once its macros are expanded; InChI, SCSR
-  mol blocks, and CDXML read with sanitization whose structures have bonds
-  to metals; SCSR mol blocks with dative bonds, or with query bonds and a
-  coordinate-bond SGroup; binary CDX; and a streamed record held back for
-  its count past 1 MiB.
+  than 31 ring closures, counted once its macros are expanded; InChI and
+  SCSR mol blocks read with sanitization whose structures have bonds to
+  metals; SCSR mol blocks with dative bonds, or with query bonds and a
+  coordinate-bond SGroup; and a streamed record held back for its count
+  past 1 MiB.
 
 - Substructure matching runs one call at a time across the process, since
   every match swaps RDKit's `SIGINT` handler through static variables
