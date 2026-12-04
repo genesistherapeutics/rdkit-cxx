@@ -42,7 +42,9 @@ the limits that remain are under [Known limitations](#known-limitations).
 
 Each crate version supports one RDKit release series (2026.9.x supports RDKit
 2026.09), and within it the releases it has checked: 2026.9.0 supports RDKit
-2026.09.1. The wrapper compiles against copies of a few headers RDKit does not
+2026.09.1, and 2026.9.3 adds 2026.09.3. The newest of them is the one the
+crate is tested with, and the one whose Python its ports and defaults follow.
+The wrapper compiles against copies of a few headers RDKit does not
 install, whose layouts can change between patch releases, so the build refuses
 any other release ([`wrapper/vendor/`](wrapper/vendor/README.md)), and a
 program built against one stops when it loads with another, as after an update
@@ -57,7 +59,7 @@ Install RDKit's development packages from conda-forge and activate the
 environment before building:
 
 ```sh
-mamba create -n rdkit-cxx -c conda-forge "librdkit-dev 2026.09.1" libboost-devel cxx-compiler "cmake>=3.22"
+mamba create -n rdkit-cxx -c conda-forge "librdkit-dev 2026.09.3" libboost-devel cxx-compiler "cmake>=3.22"
 conda activate rdkit-cxx
 ```
 
@@ -80,7 +82,7 @@ their own:
 
 | RDKit release | Crate requirement | Branch |
 | --- | --- | --- |
-| 2026.09.1 | `~2026.9` | `main` |
+| 2026.09.3 | `~2026.9` | `main` |
 | 2026.03.6 | `~2026.3` | `rdkit-2026.03` |
 | 2025.09.6 | `~2025.9` | `rdkit-2025.09` |
 | 2025.03.6 | `~2025.3` | `rdkit-2025.03` |

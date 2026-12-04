@@ -14,7 +14,10 @@ use crate::{Error, Result};
 /// by the Le Verrier-Faddeev-Frame method (Trinajstić, _Chemical Graph
 /// Theory_, 2nd edition, p. 76). Python's `mat` is optional, but without it
 /// Python fails (`A` is never set), so it is required here. A matrix of
-/// another shape is `Error::Value`. Mirrors `Graphs.CharacteristicPolynomial`.
+/// another shape is `Error::Value`. Mirrors `Graphs.CharacteristicPolynomial`
+/// as it was before RDKit 2026.09.3, which expands the polynomial from
+/// NumPy's eigenvalues: this recursion has no significant digits left
+/// beyond roughly 80 atoms, and below that agrees with Python's to rounding.
 pub fn characteristic_polynomial(mol: &Mol, mat: &[Vec<f64>]) -> Result<Vec<f64>> {
     let n_atoms = mol.get_num_atoms() as usize;
     if mat.len() != n_atoms || mat.iter().any(|row| row.len() != n_atoms) {

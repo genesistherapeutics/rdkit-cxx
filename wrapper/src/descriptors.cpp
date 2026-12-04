@@ -6,8 +6,10 @@
 #include "rdkit-cxx/descriptors.h"
 
 #include <cmath>
+#include <cstddef>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +22,7 @@
 #include <GraphMol/Fingerprints/MACCS.h>
 #include <GraphMol/Fingerprints/MorganFingerprints.h>
 #include <RDGeneral/Exceptions.h>
+#include <RDGeneral/RDConfig.h>
 
 #include "rdkit-cxx/control_c_lock.h"
 #include "rdkit-cxx/errors.h"
@@ -322,6 +325,33 @@ double calc_kappa1(const RWMol &mol) { return Desc::calcKappa1(mol); }
 double calc_kappa2(const RWMol &mol) { return Desc::calcKappa2(mol); }
 double calc_kappa3(const RWMol &mol) { return Desc::calcKappa3(mol); }
 double calc_phi(const RWMol &mol) { return Desc::calcPhi(mol); }
+
+// From RDKit 2026.09.3, Python's GraphDescriptors.Ipc calls calcIpc
+// (GraphDescriptors.h, which MolDescriptors.h includes), which expands the
+// characteristic polynomial from the eigenvalues Eigen finds. RDKit 2026.09.1
+// has no such function: its Python computes Ipc itself, as the Rust port
+// does then.
+#if __has_include(<GraphMol/Descriptors/GraphDescriptors.h>) && \
+    defined(RDK_HAS_EIGEN3)
+bool has_calc_ipc() { return true; }
+
+double calc_ipc(const RWMol &mol, bool avg,
+                rust::Slice<const double> dist_mat) {
+  // calcIpc reads a distance for every pair of atoms.
+  const std::size_t n = mol.getNumAtoms();
+  if (dist_mat.size() != n * n) {
+    throw ValueErrorException(
+        "the distance matrix must have a row and a column for each atom");
+  }
+  return Desc::calcIpc(mol, avg, dist_mat.data());
+}
+#else
+bool has_calc_ipc() { return false; }
+
+double calc_ipc(const RWMol &, bool, rust::Slice<const double>) {
+  throw std::logic_error("this RDKit release has no calcIpc");
+}
+#endif
 
 rust::Vec<double> get_atom_features(const RWMol &mol, std::uint32_t atomid,
                                     bool addchiral) {

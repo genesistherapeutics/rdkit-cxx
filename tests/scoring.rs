@@ -4,7 +4,7 @@
 // license that can be found in the LICENSE file.
 
 // Ports rdkit/ML/Scoring/UnitTestScoring.py, with values from Python's
-// rdkit.ML.Scoring.Scoring in RDKit 2026.09.1, which match to the last bit.
+// rdkit.ML.Scoring.Scoring in RDKit 2026.09.3, which match to the last bit.
 
 use rdkit_cxx::Error;
 use rdkit_cxx::ml::scoring::scoring::*;
@@ -141,7 +141,8 @@ fn matches_python_bit_for_bit() {
             1.1009174311926606,
             1.0091743119266054,
             1.0091743119266054,
-            1.0041535442055776
+            3.669724770642202,
+            1.0
         ]
     );
     let roc = calc_roc(&scores, 1).unwrap();
@@ -177,6 +178,10 @@ fn matches_python_bit_for_bit() {
     assert_eq!(
         calc_enrichment(&small, 0, &[0.1, 0.3, 0.35]).unwrap(),
         [2.5, 1.6666666666666667, 1.875]
+    );
+    assert_eq!(
+        calc_enrichment(&small, 0, &[1.0, 0.35, 0.1]).unwrap(),
+        [1.0, 1.875, 2.5]
     );
 }
 

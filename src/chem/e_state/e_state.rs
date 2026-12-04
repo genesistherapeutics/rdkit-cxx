@@ -63,23 +63,35 @@ fn indices(mol: &Mol) -> Result<Vec<f64>> {
     Ok(accum.iter().zip(&is).map(|(a, i)| a + i).collect())
 }
 
-/// The largest EState index; `Error::Value` for a molecule without atoms,
-/// as Python raises. Mirrors `EState.MaxEStateIndex`.
+/// The largest EState index; 0.0, as the three below, for a molecule without
+/// atoms (Python raised before RDKit 2026.09.3). Mirrors
+/// `EState.MaxEStateIndex`.
 pub fn max_e_state_index(mol: &Mol) -> Result<f64> {
-    py_max(e_state_indices(mol)?)
+    extreme(mol, py_max, false)
 }
 
 /// The smallest EState index. Mirrors `EState.MinEStateIndex`.
 pub fn min_e_state_index(mol: &Mol) -> Result<f64> {
-    py_min(e_state_indices(mol)?)
+    extreme(mol, py_min, false)
 }
 
 /// The largest absolute EState index. Mirrors `EState.MaxAbsEStateIndex`.
 pub fn max_abs_e_state_index(mol: &Mol) -> Result<f64> {
-    py_max(e_state_indices(mol)?.into_iter().map(f64::abs))
+    extreme(mol, py_max, true)
 }
 
 /// The smallest absolute EState index. Mirrors `EState.MinAbsEStateIndex`.
 pub fn min_abs_e_state_index(mol: &Mol) -> Result<f64> {
-    py_min(e_state_indices(mol)?.into_iter().map(f64::abs))
+    extreme(mol, py_min, true)
+}
+
+fn extreme(mol: &Mol, pick: fn(Vec<f64>) -> Result<f64>, abs: bool) -> Result<f64> {
+    let mut indices = e_state_indices(mol)?;
+    if indices.is_empty() {
+        return Ok(0.0);
+    }
+    if abs {
+        indices.iter_mut().for_each(|index| *index = index.abs());
+    }
+    pick(indices)
 }

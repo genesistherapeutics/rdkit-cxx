@@ -23,7 +23,6 @@ use crate::chem::rd_mol_descriptors::{
 use crate::chem::{
     Mol, crippen, delete_substructs, get_sssr, mol_from_smarts, mol_surf, remove_hs,
 };
-use crate::py::py_sum;
 
 /// The eight properties QED weighs, or their weights. Python's namedtuple
 /// `QEDproperties`; the derived `Debug` and `Clone` stand in for its
@@ -507,8 +506,13 @@ pub fn qed_with_params(mol: &Mol, params: &QedParams) -> Result<f64> {
         .zip(ads_parameters_in_order())
         .map(|(&pi, p)| ads(pi, &p))
         .collect();
-    let t = py_sum(w.iter().zip(&d).map(|(wi, di)| wi * di.ln()));
-    Ok((t / py_sum(w)).exp())
+    // RDKit's calcQED, which Python calls from RDKit 2026.09.3, adds in order.
+    let (mut t, mut w_sum) = (0.0, 0.0);
+    for (wi, di) in w.iter().zip(&d) {
+        t += wi * di.ln();
+        w_sum += wi;
+    }
+    Ok((t / w_sum).exp())
 }
 
 /// QED with [`weight_max`]. Mirrors `QED.weights_max`.

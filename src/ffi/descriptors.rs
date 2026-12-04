@@ -97,6 +97,8 @@ pub(crate) mod ffi {
         fn calc_kappa2(mol: &RWMol) -> Result<f64>;
         fn calc_kappa3(mol: &RWMol) -> Result<f64>;
         fn calc_phi(mol: &RWMol) -> Result<f64>;
+        fn has_calc_ipc() -> Result<bool>;
+        fn calc_ipc(mol: &RWMol, avg: bool, dist_mat: &[f64]) -> Result<f64>;
 
         fn get_atom_features(mol: &RWMol, atomid: u32, addchiral: bool) -> Result<Vec<f64>>;
         fn calc_oxidation_numbers(mol: Pin<&mut RWMol>) -> Result<()>;

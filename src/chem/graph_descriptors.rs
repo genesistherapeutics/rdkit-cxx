@@ -24,6 +24,8 @@ use crate::chem::rd_mol_descriptors as descriptors;
 use crate::chem::{
     GetDistanceMatrixParams, Mol, get_adjacency_matrix, get_distance_matrix_with_params,
 };
+use crate::error::expect_ok;
+use crate::ffi::descriptors::ffi;
 use crate::ml::info_theory::rd_info_theory::info_entropy;
 use crate::py::{np_sum, py_sum};
 use crate::{Error, Result};
@@ -125,6 +127,19 @@ pub fn ipc(mol: &Mol) -> Result<f64> {
 /// for a `d_mat` that is not one row and column per atom.
 pub fn ipc_with_params(mol: &Mol, params: &IpcParams) -> Result<f64> {
     let n = mol.get_num_atoms() as usize;
+    // From RDKit 2026.09.3 Python calls RDKit's calcIpc, which expands the
+    // polynomial from eigenvalues that only it reproduces; 2026.09.1 has no
+    // such function, and its Python computes what follows.
+    if expect_ok(ffi::has_calc_ipc()) {
+        let d_mat = match &params.d_mat {
+            Some(d_mat) if !params.force_d_mat => {
+                check_square(d_mat, n)?;
+                d_mat.concat()
+            }
+            _ => distance_matrix(mol, false)?.concat(),
+        };
+        return Ok(ffi::calc_ipc(mol.as_ffi(), params.avg, &d_mat)?);
+    }
     let c_poly = match &params.d_mat {
         Some(d_mat) if !params.force_d_mat => ipc_coefficients(d_mat, n)?,
         _ => shared_vector(mol, "ipc_coefficients", || {
@@ -285,8 +300,8 @@ pub struct BalabanJParams {
 }
 
 /// Balaban's J (Chem. Phys. Lett. 89, 399-404 (1982)), from the distance
-/// matrix weighted by bond order. `Error::Value` for a molecule without
-/// atoms, for which Python raises. Mirrors `GraphDescriptors.BalabanJ`.
+/// matrix weighted by bond order. 0.0 for a molecule without atoms (Python
+/// raised before RDKit 2026.09.3). Mirrors `GraphDescriptors.BalabanJ`.
 pub fn balaban_j(mol: &Mol) -> Result<f64> {
     balaban_j_with_params(mol, &BalabanJParams::default())
 }
@@ -295,6 +310,9 @@ pub fn balaban_j(mol: &Mol) -> Result<f64> {
 /// for a `d_mat` that is not one row and column per atom.
 pub fn balaban_j_with_params(mol: &Mol, params: &BalabanJParams) -> Result<f64> {
     let n = mol.get_num_atoms() as usize;
+    if n == 0 {
+        return Ok(0.0);
+    }
     let computed;
     let d_mat = match &params.d_mat {
         Some(d_mat) if !params.force_d_mat => d_mat,
@@ -303,11 +321,6 @@ pub fn balaban_j_with_params(mol: &Mol, params: &BalabanJParams) -> Result<f64> 
             &computed
         }
     };
-    if n == 0 {
-        return Err(Error::Value {
-            message: "BalabanJ needs at least one atom".to_owned(),
-        });
-    }
     check_square(d_mat, n)?;
     let adj_mat = get_adjacency_matrix(mol)?;
     // Python's sum over the matrix adds its rows in order.

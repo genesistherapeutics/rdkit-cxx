@@ -68,5 +68,6 @@ fn cases() {
 fn no_heavy_atoms() {
     let m = mol_from_smiles("[HH]").unwrap();
     assert_eq!(sps_with_normalize(&m, false).unwrap(), 0.0);
-    assert!(sps(&m).is_err());
+    // Python divided by zero before RDKit 2026.09.3.
+    assert_eq!(sps(&m).unwrap(), 0.0);
 }

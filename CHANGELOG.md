@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+### Changes
+
+- The crate builds with RDKit 2026.09.3 as well as 2026.09.1
+  (`wrapper/vendor/2026.09.3/`), and `environment.yml` pins 2026.09.3. The
+  tests, the ports of Python modules, and their defaults now follow
+  2026.09.3. With 2026.09.1 the crate still builds, and 14 of its tests
+  fail: they expect what RDKit 2026.09.3 gives. RDKit 2026.09.2 is not
+  accepted. What RDKit added in these releases (the enumerator's
+  `useRingSystemFilter` and the rest) waits for the next series
+  (CONVENTIONS.md A7).
+- With RDKit 2026.09.3 the bindings give what RDKit now gives:
+  - `Bond::get_bond_type_as_double` is 0.0 for a bond type without an
+    order, which was `Error::Runtime`.
+  - `RingInfo::num_relevant_cycles` is 0 without the ring families, which
+    was `Error::Runtime`. Rings come in another order for some molecules:
+    `torsion_fingerprints` lists a test ligand's ring torsions in another
+    order, and Pharm3D's downsampled bounds matrices are smaller for two of
+    the CDK2 test molecules.
+  - `StereoEnumerationOptions::default()` has `max_isomers` 16384 and
+    `random_seed` 0xC0FFEE, and `StereoisomerEnumerator` leaves out isomers
+    whose ring systems cannot exist in 3D, seeds its embedding, and with
+    `try_embedding` embeds a molecule without stereo elements too.
+  - MHFP shinglings come from a canonically renumbered molecule, and the
+    double cubic lattice volume and the Gaussian shape overlays return
+    other values for some inputs.
+  - `from_base64` of a bit vector is `Error::Value` for text that is not
+    padded. The wrapper now checks the text as the generalized substructure
+    reader does and passes it unchanged; the padding it appended to keep
+    2026.09.1's decoder inside its buffer is text 2026.09.3 refuses.
+- Ports changed as their Python modules did in RDKit 2026.09.2 and
+  2026.09.3, under either release:
+  - `rd_mhfp_fingerprint::EncodeParams::default()` no longer kekulizes.
+  - `fold_to_target_density` folds while the density is below the target,
+    where Python's condition used to be the reverse.
+  - `calc_enrichment` counts the actives among the first
+    `max(1, ceil(fraction * n))` samples for each fraction, in any order of
+    the fractions; it walked ascending fractions and gave no value for one
+    that reached the last sample.
+  - The similarity maps' count weights take an atom once for each
+    occurrence of a bit; an atom a cyclic torsion visits twice counted
+    twice.
+  - `sps`, the four EState index extremes, and `balaban_j` are 0.0 for a
+    molecule without (heavy) atoms, which were `Error::Value`, so
+    `calc_mol_descriptors` has values there.
+  - `qed` adds its terms in the order of RDKit's `calcQED`, and `ipc` and
+    `avg_ipc` call RDKit's `calcIpc` where the release has it (2026.09.3);
+    both move by a few last bits.
+  - `Data/BaseFeatures.fdef`, which `pharm_2d` embeds, is 2026.09.3's.
+  - `graphs::characteristic_polynomial` is not changed: it is still the Le
+    Verrier recursion, which Python 2026.09.3 replaced with an expansion
+    from NumPy's eigenvalues because the recursion has no significant
+    digits left beyond roughly 80 atoms. Below that the two agree to
+    rounding.
+
 ### Performance
 
 - `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
@@ -14,9 +68,9 @@
   its descriptors are entries or functions of, as Python does by caching
   them on the molecule: the BCUT2D, SlogP_VSA, SMR_VSA, PEOE_VSA, EState_VSA,
   and VSA_EState vectors, the Crippen logP and MR, the EState indices, the
-  Gasteiger charges, and the coefficients `Ipc` and `AvgIpc` share. Results
-  are unchanged, and each descriptor's own function still computes afresh
-  (CONVENTIONS.md U8).
+  Gasteiger charges, and, with RDKit 2026.09.1, the coefficients `Ipc` and
+  `AvgIpc` share. Results are unchanged, and each descriptor's own function
+  still computes afresh (CONVENTIONS.md U8).
 - The `brics_decompose` functions run each reaction on the fragment itself,
   as Python does, not on a copy made for every reaction. The fragments'
   SMILES are unchanged. The leaf fragments `brics_decompose_return_mols`
