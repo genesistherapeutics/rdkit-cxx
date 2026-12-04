@@ -126,6 +126,12 @@
   SMILES are unchanged. The leaf fragments `brics_decompose_return_mols`
   returns no longer carry the atom bookmarks a reaction leaves on its
   products: RDKit clears a reactant's, as it does Python's.
+- The EState `type_atoms` and `fingerprint_mol`, the SATIS types,
+  `assign_patty_types` with the Sheridan BP and BT fingerprints, and the
+  torsion lists of `chem::torsion_fingerprints` parse their SMARTS patterns
+  once per thread, not on every call. Results are unchanged. The functions
+  that return patterns (`es_patterns`, `satis::special_cases`, and the rest)
+  still return new ones.
 
 ## 2026.9.2
 

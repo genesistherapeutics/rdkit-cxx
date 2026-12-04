@@ -163,19 +163,28 @@ struct TorsionBond<'m> {
     nb2: Vec<AtomRef<'m>>,
 }
 
+thread_local! {
+    /// Triple bonds and allenes. Python parses these on every call; each
+    /// thread here parses them once (CONVENTIONS.md S1).
+    static COLINEAR_PATTERNS: [Mol; 2] = ["*#*", "[$([C](=*)=*)]"]
+        .map(|smarts| mol_from_smarts(smarts).expect("the torsion SMARTS parse"));
+}
+
 /// The bonds outside rings, between atoms with heavy neighbors, whose
 /// torsions count, as Python's `_getBondsForTorsions` finds them.
 fn bonds_for_torsions(mol: &Mol, ignore_colinear_bonds: bool) -> Result<Vec<TorsionBond<'_>>> {
     // Triple bonds and allenes cannot hold a torsion's middle atoms.
     let mut atom_flags = vec![false; mol.get_num_atoms() as usize];
-    for smarts in ["*#*", "[$([C](=*)=*)]"] {
-        let p = mol_from_smarts(smarts).expect("the torsion SMARTS parse");
-        for m in mol.get_substruct_matches(&p)? {
-            for a in m {
-                atom_flags[a as usize] = true;
+    COLINEAR_PATTERNS.with(|patterns| -> Result<()> {
+        for p in patterns {
+            for m in mol.get_substruct_matches(p)? {
+                for a in m {
+                    atom_flags[a as usize] = true;
+                }
             }
         }
-    }
+        Ok(())
+    })?;
     let heavy = |idx: u32, exclude: u32| -> Result<Vec<AtomRef<'_>>> {
         Ok(heavy_atom_neighbors(
             &mol.get_atom_with_idx(idx)?,

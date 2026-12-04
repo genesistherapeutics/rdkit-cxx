@@ -1062,3 +1062,23 @@ fn torsion_lists_match_python() {
         );
     }
 }
+
+// A Rust addition: each thread matches patterns it parsed itself.
+#[test]
+fn threads_agree() {
+    let lists = || calculate_torsion_lists(&mol_from_smiles("CC#CCCc1ccccc1").unwrap()).unwrap();
+    let expected = lists();
+    assert_eq!(
+        expected.0,
+        [
+            (vec![[2, 3, 4, 5]], 180.0),
+            (vec![[3, 4, 5, 6], [3, 4, 5, 10]], 180.0)
+        ]
+    );
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || (lists(), lists()))
+            .join()
+            .unwrap();
+        assert_eq!(found, (expected.clone(), expected.clone()));
+    }
+}

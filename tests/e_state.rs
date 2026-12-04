@@ -246,6 +246,24 @@ fn fingerprints() {
     }
 }
 
+// A Rust addition: each thread matches patterns it built itself.
+#[test]
+fn threads_agree() {
+    let typed = || {
+        let m = mol("NCCc1ccc(O)c(O)c1");
+        (type_atoms(&m).unwrap(), fingerprint_mol(&m).unwrap())
+    };
+    let expected = typed();
+    assert_eq!(expected.0[0], ["sNH2"]);
+    assert_eq!(expected.1.0.iter().sum::<i64>(), 11);
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || (typed(), typed()))
+            .join()
+            .unwrap();
+        assert_eq!(found, (expected.clone(), expected.clone()));
+    }
+}
+
 /// UnitTestVSA: every EState_VSA and VSA_EState descriptor of the
 /// molecules in EState_VSA.csv, to 1e-4.
 #[test]

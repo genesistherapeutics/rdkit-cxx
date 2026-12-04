@@ -8,8 +8,9 @@
 //! 35, 1039-1045 (1995), table 1).
 //!
 //! Python builds the patterns once, into the module's `esPatterns`; here
-//! each call builds them anew, since a `Mol` cannot be shared between
-//! threads (CONVENTIONS.md S1).
+//! [`es_patterns`] builds them anew, since a `Mol` cannot be shared between
+//! threads (CONVENTIONS.md S1), and [`type_atoms`] and the EState
+//! fingerprint match ones each thread builds once.
 
 use crate::Result;
 use crate::chem::{Mol, SubstructMatchParameters, mol_from_smarts};
@@ -106,6 +107,15 @@ pub fn es_patterns() -> Vec<(&'static str, Mol)> {
         .collect()
 }
 
+thread_local! {
+    static ES_PATTERNS: Vec<(&'static str, Mol)> = es_patterns();
+}
+
+/// Calls `f` with this thread's patterns.
+pub(crate) fn with_es_patterns<T>(f: impl FnOnce(&[(&'static str, Mol)]) -> T) -> T {
+    ES_PATTERNS.with(|patterns| f(patterns))
+}
+
 /// The atom types' names and patterns. Python stores them in
 /// `esPatterns`; this returns them, as [`es_patterns`] does. Mirrors
 /// `AtomTypes.BuildPatts`.
@@ -137,13 +147,16 @@ pub fn type_atoms(mol: &Mol) -> Result<Vec<Vec<String>>> {
         ..SubstructMatchParameters::default()
     };
     let mut res: Vec<Vec<String>> = vec![Vec::new(); mol.get_num_atoms() as usize];
-    for (name, patt) in es_patterns() {
-        for m in mol.get_substruct_matches_with_params(&patt, &params)? {
-            let types = &mut res[m[0] as usize];
-            if !types.iter().any(|t| t == name) {
-                types.push(name.to_owned());
+    with_es_patterns(|patterns| -> Result<()> {
+        for &(name, ref patt) in patterns {
+            for m in mol.get_substruct_matches_with_params(patt, &params)? {
+                let types = &mut res[m[0] as usize];
+                if !types.iter().any(|t| t == name) {
+                    types.push(name.to_owned());
+                }
             }
         }
-    }
+        Ok(())
+    })?;
     Ok(res)
 }

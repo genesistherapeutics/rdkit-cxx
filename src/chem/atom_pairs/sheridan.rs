@@ -74,11 +74,18 @@ fn patty_defs() -> Vec<(Mol, String)> {
     matchers
 }
 
+thread_local! {
+    /// Python keeps the rules it read in the module's `_pattyDefs`; each
+    /// thread here keeps its own, since a `Mol` cannot be shared between
+    /// threads (CONVENTIONS.md S1).
+    static PATTY_DEFS: Vec<(Mol, String)> = patty_defs();
+}
+
 /// Each atom's Patty type (`CAT`, `ANI`, `POL`, `DON`, `ACC`, `HYD`, or
 /// `OTH`), from the last rule that matches it first. Mirrors
 /// `Sheridan.AssignPattyTypes`.
 pub fn assign_patty_types(mol: &Mol) -> Result<Vec<String>> {
-    assign_patty_types_with_defns(mol, &patty_defs())
+    PATTY_DEFS.with(|defns| assign_patty_types_with_defns(mol, defns))
 }
 
 /// With other rules: each pattern's matches give their first atom its
