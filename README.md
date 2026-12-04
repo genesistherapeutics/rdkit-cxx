@@ -375,7 +375,8 @@ Other limits:
   across the process, so it does not scale across threads: every match
   swaps RDKit's `SIGINT` handler through plain static variables, and those
   writes are compiled into RDKit's libraries, so only a lock
-  (`control_c_mutex()`) keeps two matches from racing. From RDKit
+  (`control_c_mutex()`) keeps two matches from racing; work that matches
+  scales across processes instead, one per core, as Python's does. From RDKit
   2026.09.3, whose variables are atomic (rdkit/rdkit#9826), the plain
   matches and pattern descriptors run in parallel (see Threads and RDKit's
   global state); the other calls that match still take turns. While
