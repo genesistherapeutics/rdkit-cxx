@@ -145,6 +145,10 @@
 - `MolecularDescriptorCalculator::calc_descriptors` computes the vectors
   several descriptors share once per molecule, as `calc_mol_descriptors`
   does. Results are unchanged.
+- `fraggle_sim` parses its patterns once per thread, and
+  `get_fraggle_similarity` computes the two molecules' fingerprints and
+  per-atom bits once, not for every fragmentation of the query, and each
+  fragmentation's fingerprint once, not twice. Results are unchanged.
 
 ## 2026.9.2
 
