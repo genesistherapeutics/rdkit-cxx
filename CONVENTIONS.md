@@ -300,7 +300,9 @@ its Boost.Python modules and its `.py` modules.
   shape modules, and InChI conversion, besides the embedder,
   DetermineBonds, and the CIP labeler. Such a call runs on the calling
   thread the work RDKit would split across its own threads, which the lock
-  cannot order (the wrapper's own threads take it in turn), and releases the
+  cannot order (the wrapper's own threads take it in turn; the embedder's
+  run from RDKit 2026.09.3, where they share only what RDKit guards), and
+  releases the
   lock while a Rust closure it calls between matches runs (a property
   functor, tautomer callback or score, validation method, filter matcher, or
   FMCS typer or callback; new wrappers use `HoldControlC` and

@@ -214,11 +214,12 @@ fn embed_molecules() {
     // The first conformer is the one EmbedMolecule makes.
     assert_same_positions(&positions(&mol, 0), &first);
 
-    // Python's four threads give the conformers one thread gives; here the
-    // calling thread makes them, and num_threads is left as it was.
+    // Python's four threads give the conformers one thread gives, as do
+    // RDKit's threads here (the calling thread, with RDKit 2026.09.1), and
+    // num_threads is left as it was.
     let mut by_threads = Vec::new();
-    for num_threads in [1, 4, 0] {
-        let mut mol = with_hs("CCO");
+    for num_threads in [1, 4, 0, i32::MIN, i32::MAX] {
+        let mut mol = with_hs("CC(=O)Oc1ccccc1C(=O)O");
         let mut params = EmbedParameters {
             random_seed: 0xf00d,
             num_threads,
@@ -229,10 +230,11 @@ fn embed_molecules() {
             vec![0, 1, 2, 3]
         );
         assert_eq!(params.num_threads, num_threads);
-        by_threads.push(positions(&mol, 3));
+        by_threads.push((0..4).map(|id| positions(&mol, id)).collect::<Vec<_>>());
     }
-    assert_same_positions(&by_threads[0], &by_threads[1]);
-    assert_same_positions(&by_threads[0], &by_threads[2]);
+    for other in &by_threads[1..] {
+        assert_eq!(&by_threads[0], other);
+    }
 
     // Every chair of cyclohexane is within 0.5 of the others.
     let mut mol = with_hs("C1CCCCC1");

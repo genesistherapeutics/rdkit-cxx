@@ -32,6 +32,7 @@
 #include "rdkit-cxx/mol_checks.h"
 #include "rdkit-cxx/relevant_cycles.h"
 #include "rdkit-cxx/symmetrize_lock.h"
+#include "rdkit-cxx/threads.h"
 #include "rdkit-cxx/util.h"
 
 namespace rdkit_cxx {
@@ -321,14 +322,19 @@ EmbedParametersData embed_parameters_preset(EmbedPreset preset) {
   return data;
 }
 
-// RDKit's own threads race on the success flag of each conformer, which
-// share the words of a boost::dynamic_bitset; on the parameters, whose
-// maxIterations and basinThresh each thread sets; and, without a seed, on
-// RDKit's global random generator. The embedding therefore runs on the
-// calling thread, which gives the conformers RDKit's threads would, since
-// each conformer's seed depends only on its index. Each call also swaps the
-// process's SIGINT handler (control_c_mutex), and pruning symmetrizes
-// terminal groups (symmetrize_mutex).
+// Before RDKit 2026.09.3 the embedder's own threads race on the success flag
+// of each conformer, which share the words of a boost::dynamic_bitset; on
+// the parameters, whose maxIterations and basinThresh each thread sets; and,
+// without a seed, on RDKit's global random generator. With those releases
+// the embedding runs on the calling thread, which gives the conformers
+// RDKit's threads would, since each conformer's seed depends only on its
+// index. From 2026.09.3 (rdkit/rdkit#9820, #9821, #9822) the threads only
+// read what they share, but for each conformer's own flag and coordinates,
+// the failure counts and the global generator, which RDKit locks, and the
+// Ctrl-C flag, which is atomic, so they run (RDKIT_CXX_EMBEDDER_THREADS).
+// Each call also swaps the process's SIGINT handler, on the calling thread
+// (control_c_mutex), and pruning symmetrizes terminal groups
+// (symmetrize_mutex).
 rust::Vec<std::int32_t> embed_multiple_confs(RWMol &mol,
                                              std::uint32_t num_confs,
                                              EmbedParametersData &data) {
@@ -342,7 +348,14 @@ rust::Vec<std::int32_t> embed_multiple_confs(RWMol &mol,
   } else {
     check_perceive_relevant_cycles(mol);
   }
+#ifdef RDKIT_CXX_EMBEDDER_THREADS
+  // RDKit starts every thread it is asked for; those past the conformers
+  // would embed nothing.
+  params.numThreads = static_cast<int>(
+      std::max(1u, std::min(num_threads_to_use(params.numThreads), num_confs)));
+#else
   params.numThreads = 1;
+#endif
   MatrixCacheGuard guard(mol);
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
   // Pruning by RMS symmetrizes terminal groups (getMolSelfMatches).

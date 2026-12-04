@@ -238,6 +238,7 @@ fn main() {
     phase(matched_2d_depiction(), substruct_matches());
     phase(templated_coord_gen(), substruct_matches());
     phase(seeded_embedding(), substruct_matches());
+    phase(embedding_on_threads(), random_smiles());
     phase(experimental_torsions(), substruct_matches());
     phase(feature_morgan_fp(), substruct_matches());
     phase(feature_fps_in_file(), substruct_matches());
@@ -1001,6 +1002,26 @@ fn seeded_embedding() -> Call<Mol> {
             };
             let ids = embed_multiple_confs_with_params(&mut mol, 3, &mut pruned).unwrap();
             assert!(!ids.is_empty());
+        },
+    }
+}
+
+// From RDKit 2026.09.3 the embedder's own threads embed, with a seed and,
+// without one, from the global generator under RDKit's lock.
+fn embedding_on_threads() -> Call<Mol> {
+    Call {
+        make: |_| mol(ASPIRIN),
+        run: |mut mol| {
+            for random_seed in [42, -1] {
+                let mut params = EmbedParameters {
+                    random_seed,
+                    num_threads: 4,
+                    track_failures: true,
+                    ..Default::default()
+                };
+                let ids = embed_multiple_confs_with_params(&mut mol, 8, &mut params).unwrap();
+                assert_eq!(ids.len(), 8);
+            }
         },
     }
 }

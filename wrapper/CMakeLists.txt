@@ -227,6 +227,12 @@ if(RDKIT_CXX_CONTROL_C_ATOMIC)
 elseif(RDKIT_CXX_CONTROL_C_COUNTED)
   target_compile_definitions(rdkitcxx PRIVATE RDKIT_CXX_CONTROL_C_COUNTED)
 endif()
+# Before RDKit 2026.09.3 the embedder's own threads race (embedder.cpp). The
+# fixes are in RDKit's library, not its headers, so the release decides.
+if(NOT rdkit_VERSION VERSION_LESS 2026.09.3)
+  set_source_files_properties(src/embedder.cpp PROPERTIES
+    COMPILE_DEFINITIONS RDKIT_CXX_EMBEDDER_THREADS)
+endif()
 # The release the wrapper compiles against, which errors.cpp compares with the
 # one loaded. Only that file needs it, so the others' flags stay the same.
 set_source_files_properties(src/errors.cpp PROPERTIES

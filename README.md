@@ -298,7 +298,8 @@ file's line count.
   can't deadlock.
 - **RDKit's own threads:** a locked call can't order the threads RDKit would
   start for it. Such work runs on the calling thread, or on the crate's own
-  threads, which take the lock in turn.
+  threads, which take the lock in turn. The embedder's threads run from
+  RDKit 2026.09.3, where they share only what RDKit itself guards.
 - **Race checks:** CI's `races` job runs `tests/threads.rs` under Valgrind's
   DRD. Each of its phases runs a wrapper that writes the guarded state and a
   plain wrapper holding the same lock, on threads at once. A missing lock

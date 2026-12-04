@@ -121,6 +121,11 @@
   yet). With RDKit 2026.09.1 nothing changes: its handlers race, so these
   calls still take turns. While such calls overlap, Ctrl-C may not stop the
   program (README, Known limitations).
+- With RDKit 2026.09.3, `embed_multiple_confs` embeds on `num_threads` of
+  RDKit's threads, as Python does, and a seeded embedding gives the same
+  conformers on any number of them. It ran on the calling thread whatever
+  `num_threads` asked for, and still does with RDKit 2026.09.1, whose
+  embedder threads race (fixed by rdkit/rdkit#9820, #9821, and #9822).
 - `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
   patterns and reactions once per thread, not on every call: `qed`, the
   `fr_*` counts (85 of `calc_mol_descriptors`' 217 descriptors),
