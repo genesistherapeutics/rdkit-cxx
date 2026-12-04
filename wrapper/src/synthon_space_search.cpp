@@ -1202,8 +1202,8 @@ std::unique_ptr<RWMol> copy_hit(const RDKit::ROMol &mol) {
 bool call_rust(SearchCallback &callback,
                std::vector<std::unique_ptr<RDKit::ROMol>> &hits) {
   auto list = std::make_unique<MolList>();
-  for (const auto &hit : hits) {
-    list->push(copy_hit(*hit));
+  for (auto &hit : hits) {
+    list->push(to_rwmol(std::move(hit)));
   }
   hits.clear();
   return call_search_callback(callback, std::move(list));

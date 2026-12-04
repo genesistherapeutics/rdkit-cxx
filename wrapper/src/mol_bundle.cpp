@@ -48,7 +48,7 @@ std::unique_ptr<MolList> mol_bundle_from_pkl_string(
   auto list = std::make_unique<MolList>();
   for (const auto &mol : bundle.getMols()) {
     check_pickled_mol(*mol);
-    list->push(std::make_unique<RWMol>(*mol));
+    list->push(take_rwmol(mol));
   }
   return list;
 }

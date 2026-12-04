@@ -104,12 +104,6 @@ void check_size(const ExplicitBitVect &v, std::uint32_t num_bits) {
   }
 }
 
-std::unique_ptr<RWMol> copy_out(const RDKit::ROMol &mol) {
-  auto copy = std::make_unique<RWMol>(mol);
-  clear_matrix_caches(*copy);
-  return copy;
-}
-
 rust::Vec<std::uint32_t> to_vec(const std::vector<unsigned int> &values) {
   rust::Vec<std::uint32_t> res;
   res.reserve(values.size());
@@ -278,7 +272,7 @@ std::unique_ptr<RWMol> mol_holder_get_mol(const MolHolderHandle &holder,
         "the molecule's SMILES does not parse");
   }
   check_pickled_mol(*mol);
-  return copy_out(*mol);
+  return take_rwmol(mol);
 }
 
 std::unique_ptr<FpHolderHandle> fp_holder_new(std::uint8_t kind,

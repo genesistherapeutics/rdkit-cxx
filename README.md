@@ -213,8 +213,8 @@ Take `mol.get_substruct_matches(&query)`:
 ### Ownership
 
 - **Molecules:** every `Mol` owns a C++ `RWMol` through a `UniquePtr` (W1).
-  Functions that make molecules copy them out, so every molecule they return
-  is a Rust-owned copy (W6).
+  Every molecule a function returns is owned by Rust: one RDKit has just
+  made is taken over, and one RDKit keeps is copied (W6).
 - **Views:** atoms, bonds, and conformers are views that borrow their
   molecule. `XRef<'m>` is shared; `XMut<'m>` is exclusive and holds an index,
   so two mutable views can never alias (W2, W5).

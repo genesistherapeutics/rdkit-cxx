@@ -105,7 +105,7 @@ std::unique_ptr<MolList> split_mol(const RWMol &mol,
     if (has_white_list && listed == negate_list) {
       continue;
     }
-    result->push_named(name, std::make_unique<RWMol>(*frag));
+    result->push_named(name, take_rwmol(frag));
   }
   return result;
 }
@@ -289,14 +289,14 @@ std::unique_ptr<RWMol> path_to_submol(const RWMol &mol,
     bonds.push_back(static_cast<int>(idx));
   }
   std::map<int, int> mapping;
-  std::unique_ptr<RDKit::ROMol> submol(
-      RDKit::Subgraphs::pathToSubmol(mol, bonds, use_query, mapping));
+  auto submol =
+      to_rwmol(RDKit::Subgraphs::pathToSubmol(mol, bonds, use_query, mapping));
   atom_map.clear();
   for (const auto &[from, to] : mapping) {
     atom_map.push_back(IndexPair{static_cast<std::uint32_t>(from),
                                  static_cast<std::uint32_t>(to)});
   }
-  return std::make_unique<RWMol>(*submol);
+  return submol;
 }
 
 std::unique_ptr<MolList> split_mol_by_pdb_residues(
@@ -322,9 +322,7 @@ std::unique_ptr<RWMol> renumber_atoms(
     throw ValueErrorException(
         "newOrder must have one entry for each atom in the molecule");
   }
-  std::unique_ptr<RDKit::ROMol> result(
-      RDKit::MolOps::renumberAtoms(mol, to_vector(new_order)));
-  return std::make_unique<RWMol>(*result);
+  return to_rwmol(RDKit::MolOps::renumberAtoms(mol, to_vector(new_order)));
 }
 
 SubsetOptionsData subset_options_default() {

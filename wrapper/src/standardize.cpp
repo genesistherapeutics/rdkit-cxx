@@ -338,19 +338,10 @@ TransformCycles normalization_cycles(const CleanupParameters &params) {
 }
 
 std::unique_ptr<RWMol> adopt_mol(RDKit::ROMol *mol) {
-  std::unique_ptr<RDKit::ROMol> owned(mol);
-  if (!owned) {
+  if (!mol) {
     throw ValueErrorException("RDKit returned no molecule");
   }
-  std::unique_ptr<RWMol> result;
-  if (auto *rwmol = dynamic_cast<RWMol *>(owned.get())) {
-    owned.release();
-    result.reset(rwmol);
-  } else {
-    result = std::make_unique<RWMol>(*owned);
-  }
-  clear_matrix_caches(*result);
-  return result;
+  return to_rwmol(mol);
 }
 
 CleanupParameters to_cleanup_parameters(const CleanupParametersData &data) {

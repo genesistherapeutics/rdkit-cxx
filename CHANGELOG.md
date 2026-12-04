@@ -175,6 +175,23 @@
   `fragment_on_brics_bonds`, and the `molzip` functions return the molecule
   RDKit makes, not a copy of it, which halves the copies `SaltRemover` makes
   for each salt it tries. Results are unchanged.
+- The other functions that return a molecule RDKit has just made no longer
+  copy it either. `get_mol_frags_as_mols`, `renumber_atoms`,
+  `path_to_submol`, `generate_mol_extended_reduced_graph`, the isomers of
+  `StereoisomerEnumerator`, and the hits a synthon search passes to its
+  callback are the molecules RDKit makes. Where RDKit makes an `ROMol`, or
+  returns the molecule in a shared pointer that nothing else holds, its
+  atoms, bonds, conformers, and properties move into the Rust molecule:
+  `split_mol_by_pdb_residues`, `split_mol_by_pdb_chain_id`,
+  `replace_substructs`, `fragment_on_some_bonds`, the
+  `parse_mol_query_def_file` functions, the normalizer and the canonical
+  tautomer of `rd_mol_standardize` (and its `Pipeline`), the structures of
+  `ResonanceMolSupplier`, `rd_mol_enumerator::enumerate`,
+  `rd_mmpa::fragment_mol`, `json_to_mols`, a `MolBundle` read from a pickle,
+  the query molecules of an MCS result, and `get_mol` of the substructure
+  library's cached holders. `deprotect` makes one copy of the molecule where
+  it made three, `canonicalize_stereo_groups` one where it made two, and the
+  MHFP functions that take SMILES none. Results are unchanged.
 - The `similarity_maps` Morgan fingerprint functions keep a probe's
   fingerprint and its atoms' bits while
   `get_atomic_weights_for_fingerprint` or `get_atomic_weights_for_model`

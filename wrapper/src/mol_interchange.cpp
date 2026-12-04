@@ -30,6 +30,7 @@
 
 #include "rdkit-cxx/errors.h"
 #include "rdkit-cxx/ffi/mol_interchange.rs.h"
+#include "rdkit-cxx/mol_checks.h"
 #include "rdkit-cxx/relevant_cycles.h"
 
 namespace rdkit_cxx {
@@ -737,7 +738,7 @@ std::unique_ptr<MolList> json_to_mols(rust::Str json_block,
   }
   auto list = std::make_unique<MolList>();
   for (const auto &mol : mols) {
-    list->push(std::make_unique<RWMol>(*mol));
+    list->push(take_rwmol(mol));
   }
   return list;
 }

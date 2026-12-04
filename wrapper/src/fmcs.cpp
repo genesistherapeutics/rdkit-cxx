@@ -361,12 +361,6 @@ class RingInfoGuard {
   std::vector<RDKit::ROMol *> d_mols;
 };
 
-std::unique_ptr<RWMol> copy_out(const RDKit::ROMol &mol) {
-  auto copy = std::make_unique<RWMol>(mol);
-  clear_matrix_caches(*copy);
-  return copy;
-}
-
 void check_index_args(std::uint32_t index1, unsigned int len1,
                       std::uint32_t index2, unsigned int len2) {
   check_index(index1, len1);
@@ -498,13 +492,11 @@ MCSResultData find_mcs(BorrowedMols &mols, const MCSParametersData &data,
   out.num_bonds = result.NumBonds;
   out.smarts_string = std::make_unique<std::string>(result.SmartsString);
   out.canceled = result.Canceled;
-  if (result.QueryMol) {
-    out.query_mol = copy_out(*result.QueryMol);
-  }
+  out.query_mol = take_rwmol(result.QueryMol);
   out.degenerate_smarts_query_mol_dict = std::make_unique<MolList>();
   for (const auto &[smarts, mol] : result.DegenerateSmartsQueryMolDict) {
     if (mol) {
-      out.degenerate_smarts_query_mol_dict->push_named(smarts, copy_out(*mol));
+      out.degenerate_smarts_query_mol_dict->push_named(smarts, take_rwmol(mol));
     }
   }
   return out;

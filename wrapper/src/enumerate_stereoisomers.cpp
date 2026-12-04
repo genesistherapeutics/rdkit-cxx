@@ -116,13 +116,7 @@ std::unique_ptr<RWMol> stereoisomer_enumerator_next(
     control_c = std::unique_lock<ControlCMutex>(control_c_mutex());
     random = std::unique_lock<std::mutex>(random_mutex());
   }
-  auto isomer = enumerator.enumerator->next();
-  if (!isomer) {
-    return nullptr;
-  }
-  auto res = std::make_unique<RWMol>(*isomer);
-  clear_matrix_caches(*res);
-  return res;
+  return to_rwmol(enumerator.enumerator->next());
 }
 
 }  // namespace rdkit_cxx

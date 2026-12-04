@@ -89,9 +89,8 @@ rust::Vec<IndexList> get_mol_frags(const RWMol &mol) {
   return result;
 }
 
-// Each fragment is copied into an RWMol (W1, W6). RDKit makes some
-// fragments by removing the other atoms from a copy (getTheFrags), which
-// trusts what check_removals checks.
+// RDKit makes some fragments by removing the other atoms from a copy
+// (getTheFrags), which trusts what check_removals checks.
 std::unique_ptr<MolList> get_mol_frags_as_mols(const RWMol &mol,
                                                bool sanitize_frags) {
   check_removals(mol);
@@ -101,8 +100,8 @@ std::unique_ptr<MolList> get_mol_frags_as_mols(const RWMol &mol,
   std::vector<std::unique_ptr<RDKit::ROMol>> frags;
   RDKit::MolOps::getMolFrags(mol, frags, sanitize_frags);
   auto list = std::make_unique<MolList>();
-  for (const auto &frag : frags) {
-    list->push(std::make_unique<RWMol>(*frag));
+  for (auto &frag : frags) {
+    list->push(to_rwmol(std::move(frag)));
   }
   return list;
 }

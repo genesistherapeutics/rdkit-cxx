@@ -138,10 +138,10 @@ std::unique_ptr<RWMol> canonicalize_stereo_groups(
     const RWMol &mol, StereoGroupAbsOptions output_absolute_groups,
     std::uint32_t max_stereo_groups) {
   check_stereo_relevant_cycles(mol);
-  auto copy = std::make_unique<RDKit::ROMol>(mol);
+  std::unique_ptr<RDKit::ROMol> copy = std::make_unique<RWMol>(mol);
   RDKit::canonicalizeStereoGroups(copy, output_absolute_groups,
                                   max_stereo_groups);
-  return std::make_unique<RWMol>(*copy);
+  return to_rwmol(std::move(copy));
 }
 
 void cleanup_stereo_groups(RWMol &mol) {

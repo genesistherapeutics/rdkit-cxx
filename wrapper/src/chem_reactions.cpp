@@ -160,18 +160,6 @@ std::unique_ptr<ChemicalReaction> finish(std::unique_ptr<ChemicalReaction> rxn,
   return rxn;
 }
 
-std::unique_ptr<RWMol> to_rwmol(std::unique_ptr<RDKit::ROMol> mol) {
-  std::unique_ptr<RWMol> res;
-  if (auto *rw = dynamic_cast<RWMol *>(mol.get())) {
-    mol.release();
-    res.reset(rw);
-  } else {
-    res = std::make_unique<RWMol>(*mol);
-  }
-  clear_matrix_caches(*res);
-  return res;
-}
-
 // Python's runs initialize the reaction first; a reaction that fails
 // validation stays uninitialized, and RDKit refuses to run it.
 void initialize_if_needed(ChemicalReaction &rxn) {
@@ -607,14 +595,13 @@ std::unique_ptr<ProductSets> to_product_sets(
       if (!mol) {
         throw std::logic_error("RDKit returned a null product");
       }
-      // RDKit makes its products as RWMols (ReactionRunner.cpp).
-      auto *made = take && mol.use_count() == 1
-                       ? dynamic_cast<RWMol *>(mol.get())
-                       : nullptr;
-      auto copy = made ? std::make_unique<RWMol>(std::move(*made))
-                       : std::make_unique<RWMol>(*mol);
-      clear_matrix_caches(*copy);
-      mols.push_back(std::move(copy));
+      if (take) {
+        mols.push_back(take_rwmol(mol));
+      } else {
+        auto copy = std::make_unique<RWMol>(*mol);
+        clear_matrix_caches(*copy);
+        mols.push_back(std::move(copy));
+      }
     }
     res->sets.push_back(std::move(mols));
   }

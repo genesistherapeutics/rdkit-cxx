@@ -12,8 +12,10 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <string>
+#include <typeinfo>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -43,6 +45,42 @@ void clear_matrix_caches(const RDKit::ROMol &mol) {
   for (const auto &key : keys) {
     mol.clearProp(key);
   }
+}
+
+namespace {
+
+std::unique_ptr<RDKit::RWMol> moved(RDKit::ROMol &mol) {
+  auto result = std::make_unique<RDKit::RWMol>();
+  result->ROMol::operator=(std::move(mol));
+  return result;
+}
+
+}  // namespace
+
+std::unique_ptr<RDKit::RWMol> to_rwmol(std::unique_ptr<RDKit::ROMol> mol) {
+  if (!mol) {
+    return nullptr;
+  }
+  std::unique_ptr<RDKit::RWMol> result;
+  // A class derived from RWMol is not kept: a copy was a plain RWMol.
+  const RDKit::ROMol &made = *mol;
+  if (typeid(made) == typeid(RDKit::RWMol)) {
+    result.reset(static_cast<RDKit::RWMol *>(mol.release()));
+  } else {
+    result = moved(*mol);
+  }
+  clear_matrix_caches(*result);
+  return result;
+}
+
+std::unique_ptr<RDKit::RWMol> take_rwmol(const RDKit::ROMOL_SPTR &mol) {
+  if (!mol) {
+    return nullptr;
+  }
+  auto result =
+      mol.use_count() == 1 ? moved(*mol) : std::make_unique<RDKit::RWMol>(*mol);
+  clear_matrix_caches(*result);
+  return result;
 }
 
 // The names RDKit caches descriptors under: Crippen.cpp, MolSurf.cpp (the

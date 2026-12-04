@@ -88,8 +88,11 @@ its Boost.Python modules and its `.py` modules.
   There are no mutable iterators. Code mutates by index, because two live
   `XMut`s into one molecule would alias. Filtered sequences (`GetAromaticAtoms`) return a
   `Vec` of views.
-- **W6.** Functions that return new molecules copy into an `RWMol`; vectors
-  of molecules cross as `MolList`, moved out one at a time by
+- **W6.** Functions that return new molecules return an `RWMol`. A molecule
+  RDKit has just made, which nothing else holds, is taken over without a
+  copy (`to_rwmol` and `take_rwmol` in `rdkit-cxx/mol_checks.h`); one RDKit
+  still holds (in a catalog, a reaction, a supplier's result) is copied.
+  Vectors of molecules cross as `MolList`, moved out one at a time by
   `mol_list_into_vec`.
 - **W7.** `RWMol` wraps a `Mol` and implements `Deref<Target = Mol>` and
   `DerefMut`, so every `Mol` method works on it; `From<Mol> for RWMol` and
