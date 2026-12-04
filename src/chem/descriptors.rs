@@ -1614,20 +1614,21 @@ pub fn setup_autocorr_descriptors() {
 type SharedVectors = HashMap<&'static str, Result<Vec<f64>>>;
 
 thread_local! {
-    /// The molecule `calc_mol_descriptors` is describing on this thread, and
-    /// the vectors computed for it so far, by name.
+    /// The molecule being described on this thread, by `calc_mol_descriptors`
+    /// or a `MolecularDescriptorCalculator`, and the vectors computed for it so
+    /// far, by name.
     static SHARED: RefCell<Option<(*const Mol, SharedVectors)>> = const { RefCell::new(None) };
 }
 
 /// Keeps `shared_vector`'s vectors for a molecule while it lives. The
 /// molecule stays borrowed, so it is the one at that address, unchanged.
-struct SharedScope<'m> {
+pub(crate) struct SharedScope<'m> {
     outer: Option<(*const Mol, SharedVectors)>,
     mol: PhantomData<&'m Mol>,
 }
 
 impl<'m> SharedScope<'m> {
-    fn new(mol: &'m Mol) -> SharedScope<'m> {
+    pub(crate) fn new(mol: &'m Mol) -> SharedScope<'m> {
         SharedScope {
             outer: SHARED.replace(Some((mol, HashMap::new()))),
             mol: PhantomData,
@@ -1642,7 +1643,7 @@ impl Drop for SharedScope<'_> {
 }
 
 /// A vector that several descriptors are entries or functions of: computed
-/// once while `calc_mol_descriptors` describes `mol`, and anew otherwise.
+/// once while a [`SharedScope`] of `mol` lives, and anew otherwise.
 /// Python computes these once by caching them on the molecule, which no
 /// molecule here does between calls (CONVENTIONS.md U8).
 pub(crate) fn shared_vector(

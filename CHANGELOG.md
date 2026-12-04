@@ -142,6 +142,9 @@
   with a depth no longer copies the molecules of the last level.
   `recap::reactions` and `get_heterocycle_reactions` still return new
   reactions.
+- `MolecularDescriptorCalculator::calc_descriptors` computes the vectors
+  several descriptors share once per molecule, as `calc_mol_descriptors`
+  does. Results are unchanged.
 
 ## 2026.9.2
 
