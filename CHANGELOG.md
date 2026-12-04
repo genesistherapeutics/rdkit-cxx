@@ -152,6 +152,11 @@
 - `run_reactants`, `run_reactant`, and the ports that run reactions no
   longer copy each product on its way from RDKit: a product nothing else
   holds is moved. Products are unchanged.
+- `delete_substructs`, `replace_sidechains`, `replace_core`,
+  `murcko_decompose`, `combine_mols`, `fragment_on_bonds`,
+  `fragment_on_brics_bonds`, and the `molzip` functions return the molecule
+  RDKit makes, not a copy of it, which halves the copies `SaltRemover` makes
+  for each salt it tries. Results are unchanged.
 
 ## 2026.9.2
 

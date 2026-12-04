@@ -34,15 +34,22 @@ namespace rdkit_cxx {
 
 namespace {
 
-// RDKit returns new ROMols; Rust molecules own RWMols (W1). Null stays null
-// for the functions that return None. None of these calls computes a matrix
-// cache, but the copy drops any the input carried (U6).
+// RDKit returns new ROMols; Rust molecules own RWMols (W1), so one RDKit made
+// as an RWMol is kept, and any other copied. Null stays null for the
+// functions that return None. None of these calls computes a matrix cache,
+// but the result drops any the input carried (U6).
 std::unique_ptr<RWMol> to_rwmol(RDKit::ROMol *mol) {
   std::unique_ptr<RDKit::ROMol> owned(mol);
   if (!owned) {
     return nullptr;
   }
-  auto result = std::make_unique<RWMol>(*owned);
+  std::unique_ptr<RWMol> result;
+  if (auto *made = dynamic_cast<RWMol *>(owned.get())) {
+    owned.release();
+    result.reset(made);
+  } else {
+    result = std::make_unique<RWMol>(*owned);
+  }
   clear_matrix_caches(*result);
   return result;
 }
