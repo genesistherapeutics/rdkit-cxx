@@ -80,6 +80,15 @@
   integers and allocating without bound, and the wrapper's checks of the
   text could not exclude that. The manifest lists `ReactionsFromCDXMLBlock`
   and `ReactionsFromCDXMLFile` as not bound, with `MolsFromCDXML`.
+- A CXSMILES data substance group whose fields end early, as in
+  `CCO |SgD:2:pKa|`, is `Error::Parse` with RDKit's message, not
+  `Error::Runtime`: RDKit refuses it with a precondition
+  (`parse_data_sgroup_attr`) where other bad extensions are a parse error,
+  and Python's `MolFromSmiles` and `MolFromSmarts` return `None` for both.
+  This holds for `mol_from_smiles`, `mol_from_smarts`, their `_with_params`
+  forms, `mol_from_png_string` and `mol_from_png_file`,
+  `reaction_from_smarts`, `reaction_from_smiles`, and the PNG readers of
+  reactions.
 
 ### Bindings
 

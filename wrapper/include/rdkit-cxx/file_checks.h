@@ -16,6 +16,9 @@
 #include <utility>
 #include <vector>
 
+#include <GraphMol/SmilesParse/SmilesParse.h>
+#include <RDGeneral/Invariant.h>
+
 namespace rdkit_cxx {
 
 // The bytes of a file, read once, so RDKit never rereads a file that changed
@@ -78,5 +81,24 @@ void check_cx_extensions(std::string_view cx, bool strict);
 // SmilesParse.cpp): after the text's first space or tab, trimmed, if it
 // starts with "|" and allowCXSMILES is set.
 void check_smiles_cx(const std::string &text, bool allow_cx, bool strict);
+
+// RDKit's CXSMILES parser refuses a data substance group whose fields end
+// early ("SgD:2:pKa") with a PRECONDITION in parse_data_sgroup_attr
+// (CXSmilesOps.cpp), an Invar::Invariant, where other bad extensions are a
+// SmilesParseException; Python's MolFromSmiles and MolFromSmarts return None
+// for both. Runs parse(), rethrowing an invariant of that file as a
+// SmilesParseException with its message, so text that does not parse is
+// Error::Parse (CONVENTIONS.md E2) for every parser of CXSMILES extensions.
+template <class Parse>
+auto cx_invariants_as_parse_errors(Parse parse) {
+  try {
+    return parse();
+  } catch (const Invar::Invariant &e) {
+    if (std::string_view(e.getFile()).ends_with("CXSmilesOps.cpp")) {
+      throw RDKit::SmilesParseException(e.toUserString());
+    }
+    throw;
+  }
+}
 
 }  // namespace rdkit_cxx

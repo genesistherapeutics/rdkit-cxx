@@ -410,8 +410,12 @@ std::unique_ptr<RWMol> mol_from_smiles(rust::Str smiles,
   std::map<std::string, std::string> repl;
   auto params = smiles_parser_params(data, repl);
   check_smiles_cx(text, params.allowCXSMILES, params.strictCXSMILES);
-  check_smiles_relevant_cycles(text, params);
-  return parsed(RDKit::SmilesToMol(text, params), "SMILES", text);
+  // check_smiles_relevant_cycles parses the text first.
+  return parsed(cx_invariants_as_parse_errors([&] {
+                  check_smiles_relevant_cycles(text, params);
+                  return RDKit::SmilesToMol(text, params);
+                }),
+                "SMILES", text);
 }
 
 // MolToSmiles writes a molecule of several fragments a fragment at a time,
@@ -439,7 +443,9 @@ std::unique_ptr<RWMol> mol_from_smarts(rust::Str smarts,
   params.mergeHs = data.merge_hs;
   params.replacements = &repl;
   check_smiles_cx(text, params.allowCXSMILES, params.strictCXSMILES);
-  return parsed(RDKit::SmartsToMol(text, params), "SMARTS", text);
+  return parsed(cx_invariants_as_parse_errors(
+                    [&] { return RDKit::SmartsToMol(text, params); }),
+                "SMARTS", text);
 }
 
 // MolToSmarts ignores doRandom (SmartsWrite.cpp passes false to Canon), so it

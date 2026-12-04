@@ -102,8 +102,10 @@ std::unique_ptr<RWMol> from_metadata(const std::string &key,
   }
   if (boost::starts_with(key, RDKit::PNGData::smilesTag)) {
     check_smiles_cx(value, params.allowCXSMILES, params.strictCXSMILES);
-    check_smiles_relevant_cycles(value, params);
-    return std::unique_ptr<RWMol>(RDKit::SmilesToMol(value, params));
+    return std::unique_ptr<RWMol>(cx_invariants_as_parse_errors([&] {
+      check_smiles_relevant_cycles(value, params);
+      return RDKit::SmilesToMol(value, params);
+    }));
   }
   FP::MolFileParserParams mol_params;
   mol_params.sanitize = params.sanitize;

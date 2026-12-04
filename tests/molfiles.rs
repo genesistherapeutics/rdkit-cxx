@@ -110,6 +110,34 @@ fn cx_substance_group_fields_are_checked() {
     assert_eq!(mol.get_prop("_Name").unwrap(), "|Sg:n");
 }
 
+// RDKit's CXSMILES parser fails a data substance group whose fields end
+// early with a precondition rather than a parse error; Python's MolFromSmiles
+// and MolFromSmarts return None for both.
+#[test]
+fn cx_data_group_cut_short_is_a_parse_error() {
+    for text in [
+        "CCO |SgD:2:pKa:4.5|",
+        "CCO |SgD:2:pKa|",
+        "CCO |SgD:2|",
+        "CCO |bad",
+    ] {
+        for err in [
+            mol_from_smiles(text).unwrap_err(),
+            mol_from_smarts(text).unwrap_err(),
+        ] {
+            assert!(matches!(err, Error::Parse { .. }), "{text}: {err:?}");
+        }
+    }
+    let Error::Parse { message } = mol_from_smiles("CCO |SgD:2:pKa|").unwrap_err() else {
+        unreachable!()
+    };
+    assert!(message.contains("parse_data_sgroup_attr"), "{message}");
+    assert_eq!(
+        get_mol_substance_groups(&mol_from_smiles("CCO |SgD:2:|").unwrap()).len(),
+        1
+    );
+}
+
 #[test]
 fn smarts() {
     assert_eq!(

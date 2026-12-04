@@ -332,9 +332,11 @@ std::unique_ptr<ChemicalReaction> reaction_from_png(const std::string &data) {
       rxn = std::make_unique<ChemicalReaction>(value);
       check_reaction_monomer_types(*rxn);
     } else if (boost::starts_with(key, RDKit::PNGData::rxnSmilesTag)) {
-      rxn = RP::ReactionFromSmiles(value);
+      rxn = cx_invariants_as_parse_errors(
+          [&] { return RP::ReactionFromSmiles(value); });
     } else if (boost::starts_with(key, RDKit::PNGData::rxnSmartsTag)) {
-      rxn = RP::ReactionFromSmarts(value);
+      rxn = cx_invariants_as_parse_errors(
+          [&] { return RP::ReactionFromSmarts(value); });
     } else if (boost::starts_with(key, RDKit::PNGData::rxnRxnTag)) {
       check_input_text(value);
       check_rxn_block_relevant_cycles(
@@ -859,8 +861,10 @@ std::unique_ptr<ChemicalReaction> reaction_from_smarts(
   }
   std::string text(smarts);
   return finish(
-      std::unique_ptr<ChemicalReaction>(
-          RDKit::RxnSmartsToChemicalReaction(text, &replacements, use_smiles)),
+      std::unique_ptr<ChemicalReaction>(cx_invariants_as_parse_errors([&] {
+        return RDKit::RxnSmartsToChemicalReaction(text, &replacements,
+                                                  use_smiles);
+      })),
       text);
 }
 

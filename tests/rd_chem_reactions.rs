@@ -379,6 +379,13 @@ fn smarts_and_smiles_parsers() {
             "{bad}"
         );
     }
+    // A CXSMILES data substance group cut short trips a precondition in
+    // RDKit's parser (Python's RuntimeError), as "|bad" fails its parse.
+    for bad in ["[C:1]>>[C:1] |SgD:0:pKa|", "[C:1]>>[C:1] |bad"] {
+        for result in [reaction_from_smarts(bad), reaction_from_smiles(bad)] {
+            assert!(matches!(result, Err(Error::Parse { .. })), "{bad}");
+        }
+    }
 }
 
 #[test]

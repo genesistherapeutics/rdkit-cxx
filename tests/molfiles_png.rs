@@ -273,6 +273,20 @@ fn cx_substance_group_fields_in_metadata_are_checked() {
     // SAFETY: metadata with a SMILES and no pickle.
     let mol = unsafe { mol_from_png_string_with_params(&png, &loose) }.unwrap();
     assert_eq!(get_mol_substance_groups(&mol).len(), 1);
+    // Strict, a data group cut short trips a precondition in RDKit's parser,
+    // which is a parse error as "|bad" is.
+    for text in ["CCO |SgD:2:pKa|", "CCO |bad"] {
+        let cut = BTreeMap::from([("SMILES".into(), text.into())]);
+        let png = add_metadata_to_png_string(&cut, PNG).unwrap();
+        assert!(
+            // SAFETY: metadata with a SMILES and no pickle.
+            matches!(
+                unsafe { mol_from_png_string(&png) },
+                Err(Error::Parse { .. })
+            ),
+            "{text}"
+        );
+    }
 }
 
 #[test]
