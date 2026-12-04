@@ -755,12 +755,15 @@ std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
     bool copy_reactants) {
   initialize_if_needed(rxn);
   // run_Reactants clears every reactant's atom bookmarks (ReactionRunner.cpp),
-  // though Python passes them as const, so it runs on copies unless the
-  // caller lends the reactants to be written.
+  // its only write to them, though Python passes them as const, so a
+  // reactant that has bookmarks runs as a copy unless the caller lends the
+  // reactants to be written.
   MOL_SPTR_VECT mols = reactants.mols();
   if (copy_reactants) {
     for (auto &mol : mols) {
-      mol.reset(new RWMol(*mol));
+      if (!mol->getAtomBookmarks()->empty()) {
+        mol.reset(new RWMol(*mol));
+      }
     }
   }
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());

@@ -204,6 +204,10 @@
   fails and copy the pickle in one call, where they built every message and
   copied the pickle a byte at a time: a pickle of a ChEMBL molecule takes
   about a quarter less time. The pickles are unchanged.
+- `ChemicalReaction::run_reactants` and its other forms copy only the
+  reactants that have atom bookmarks, which RDKit clears on the molecules it
+  runs, where they copied every reactant. The caller's molecules stay
+  untouched and the products are unchanged.
 
 ## 2026.9.2
 

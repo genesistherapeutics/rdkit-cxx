@@ -14,7 +14,8 @@ use rdkit_cxx::Error;
 use rdkit_cxx::chem::rd_chem_reactions::*;
 use rdkit_cxx::chem::{
     AtomMonomerInfo, AtomMonomerInfoParams, AtomMonomerType, ChiralType, Mol, PropValue,
-    PropertyPickleOptions, SmilesWriteParams, mol_from_smarts, mol_from_smiles, mol_to_smiles,
+    PropertyPickleOptions, SmilesWriteParams, create_mol_substance_group, mol_from_smarts,
+    mol_from_smiles, mol_to_smiles,
 };
 
 const AMIDE: &str = "[C:1](=[O:2])O.[N:3]>>[C:1](=[O:2])[N:3]";
@@ -53,6 +54,25 @@ fn runs_a_reaction() {
     // Running initializes the reaction, as in Python.
     assert!(rxn.is_initialized());
     assert_eq!(mol_to_smiles(&reactants[1]).unwrap(), "CNC");
+}
+
+// A product keeps the atom bookmarks RDKit marks its mapped atoms with, and
+// RDKit clears a reactant's: the run leaves the caller's in place.
+#[test]
+fn run_reactants_keeps_the_reactants_bookmarks() {
+    let mut product = reaction_from_smarts("[C:1]=[O:2]>>[C:1][O:2]")
+        .unwrap()
+        .run_reactants(&[smiles("C=O")])
+        .unwrap()
+        .remove(0)
+        .remove(0);
+    let mut group = create_mol_substance_group(&mut product, "SRU");
+    group.add_atom_with_bookmark(1).unwrap();
+    let mut rxn = reaction_from_smarts("[C:1]>>[C:1]").unwrap();
+    let products = rxn.run_reactants(std::slice::from_ref(&product)).unwrap();
+    assert_eq!(product_smiles(&products), [["CO"]]);
+    let mut group = create_mol_substance_group(&mut product, "SRU");
+    group.add_atom_with_bookmark(2).unwrap();
 }
 
 #[test]
