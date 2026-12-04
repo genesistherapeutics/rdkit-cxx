@@ -599,7 +599,7 @@ void normalize_templates(ChemicalReaction &rxn) {
 }
 
 std::unique_ptr<ProductSets> to_product_sets(
-    const std::vector<MOL_SPTR_VECT> &products) {
+    const std::vector<MOL_SPTR_VECT> &products, bool take) {
   auto res = std::make_unique<ProductSets>();
   for (const auto &set : products) {
     std::vector<std::unique_ptr<RWMol>> mols;
@@ -607,7 +607,12 @@ std::unique_ptr<ProductSets> to_product_sets(
       if (!mol) {
         throw std::logic_error("RDKit returned a null product");
       }
-      auto copy = std::make_unique<RWMol>(*mol);
+      // RDKit makes its products as RWMols (ReactionRunner.cpp).
+      auto *made = take && mol.use_count() == 1
+                       ? dynamic_cast<RWMol *>(mol.get())
+                       : nullptr;
+      auto copy = made ? std::make_unique<RWMol>(std::move(*made))
+                       : std::make_unique<RWMol>(*mol);
       clear_matrix_caches(*copy);
       mols.push_back(std::move(copy));
     }
@@ -774,7 +779,7 @@ std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
   }
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
   check_products_relevant_cycles(rxn, mols, max_products, false);
-  return to_product_sets(rxn.runReactants(mols, max_products));
+  return to_product_sets(rxn.runReactants(mols, max_products), true);
 }
 
 std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
@@ -786,7 +791,7 @@ std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
   ROMOL_SPTR copy(new RWMol(reactant));
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
   check_products_relevant_cycles(rxn, {copy}, 0, false, reaction_idx);
-  return to_product_sets(rxn.runReactant(copy, reaction_idx));
+  return to_product_sets(rxn.runReactant(copy, reaction_idx), true);
 }
 
 bool chemical_reaction_run_reactant_in_place(ChemicalReaction &rxn,

@@ -149,6 +149,9 @@
   `get_fraggle_similarity` computes the two molecules' fingerprints and
   per-atom bits once, not for every fragmentation of the query, and each
   fragmentation's fingerprint once, not twice. Results are unchanged.
+- `run_reactants`, `run_reactant`, and the ports that run reactions no
+  longer copy each product on its way from RDKit: a product nothing else
+  holds is moved. Products are unchanged.
 
 ## 2026.9.2
 

@@ -66,8 +66,10 @@ void normalize_templates(ChemicalReaction &rxn);
 void check_reaction_monomer_types(const ChemicalReaction &rxn);
 
 // Copies RDKit's product sets for Rust, clearing their matrix caches (U6).
+// With `take`, for products RDKit has just made and the caller drops, a
+// product nothing else holds is moved out of its shared_ptr, not copied.
 std::unique_ptr<ProductSets> to_product_sets(
-    const std::vector<RDKit::MOL_SPTR_VECT> &products);
+    const std::vector<RDKit::MOL_SPTR_VECT> &products, bool take = false);
 
 std::size_t product_sets_size(const ProductSets &sets);
 std::size_t product_sets_set_size(const ProductSets &sets, std::size_t i);
