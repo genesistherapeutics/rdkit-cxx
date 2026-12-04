@@ -440,8 +440,11 @@ impl ChemicalReaction {
 
     /// As [`run_reactants`](Self::run_reactants), without copying the
     /// reactants: RDKit clears their atom bookmarks, as it does Python's.
-    pub(crate) fn run_reactants_mut(&mut self, reactants: &mut [Mol]) -> Result<Vec<Vec<Mol>>> {
-        let products = with_borrowed_mols(reactants.iter_mut().map(|mol| ("", mol)), |list| {
+    pub(crate) fn run_reactants_mut<'m>(
+        &mut self,
+        reactants: impl IntoIterator<Item = &'m mut Mol>,
+    ) -> Result<Vec<Vec<Mol>>> {
+        let products = with_borrowed_mols(reactants.into_iter().map(|mol| ("", mol)), |list| {
             ffi::chemical_reaction_run_reactants(self.pin_mut(), list, 1000, false)
         })?;
         Ok(product_sets_into_vec(products))

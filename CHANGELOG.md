@@ -132,6 +132,16 @@
   once per thread, not on every call. Results are unchanged. The functions
   that return patterns (`es_patterns`, `satis::special_cases`, and the rest)
   still return new ones.
+- `recap_decompose` and `enumerate_heterocycles` parse their reactions once
+  per thread, not on every call, and they, `brics_build`, and
+  `enumerate_library_from_reaction` run each reaction without copying
+  molecules they already own, as Python does: the hierarchy's nodes, the
+  enumeration's molecules, and one copy of each fragment or sidechain, not
+  two for every reaction run. The products are unchanged; RDKit clears those
+  reactants' atom bookmarks, as it does Python's. `enumerate_heterocycles`
+  with a depth no longer copies the molecules of the last level.
+  `recap::reactions` and `get_heterocycle_reactions` still return new
+  reactions.
 
 ## 2026.9.2
 

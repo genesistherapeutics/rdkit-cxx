@@ -683,7 +683,9 @@ enum Step {
 /// Built by [`brics_build`].
 /// A Rust addition: the iterator of Python's generator.
 pub struct BRICSBuild<'a> {
-    fragments: &'a [Mol],
+    /// Copies, which the reactions run on as Python's do on its fragments:
+    /// RDKit clears a reactant's atom bookmarks.
+    fragments: Vec<Mol>,
     random: &'a mut Random,
     params: BRICSBuildParams,
     reverse: Vec<ReverseReaction>,
@@ -735,14 +737,14 @@ impl BRICSBuild<'_> {
                 if uniquify && !f.seen.insert(mol_to_smiles(&p)?) {
                     continue;
                 }
-                if p.has_substruct_match(&self.dummy)? {
-                    f.next_steps.push(p.clone());
-                    if !only_complete {
-                        return Ok(Step::Yield(p));
-                    }
-                } else {
+                if !p.has_substruct_match(&self.dummy)? {
                     return Ok(Step::Yield(p));
                 }
+                if !only_complete {
+                    f.next_steps.push(p.clone());
+                    return Ok(Step::Yield(p));
+                }
+                f.next_steps.push(p);
                 continue;
             }
             if f.seed_idx >= f.seeds.len() {
@@ -763,7 +765,7 @@ impl BRICSBuild<'_> {
                 continue;
             }
             let rxn = &mut self.reverse[f.rxn_order[f.rxn_pos]];
-            let seed = &f.seeds[f.seed_idx];
+            let seed = &mut f.seeds[f.seed_idx];
             if !f.rxn_checked {
                 // Python never clears these within a seed.
                 if seed.has_substruct_match(&rxn.matchers[0])? {
@@ -774,7 +776,7 @@ impl BRICSBuild<'_> {
                 }
                 f.rxn_checked = true;
             }
-            let Some(fragment) = self.fragments.get(f.frag_idx) else {
+            let Some(fragment) = self.fragments.get_mut(f.frag_idx) else {
                 f.rxn_pos += 1;
                 f.rxn_checked = false;
                 f.frag_idx = 0;
@@ -783,10 +785,10 @@ impl BRICSBuild<'_> {
             f.frag_idx += 1;
             let mut ps = None;
             if fragment.has_substruct_match(&rxn.matchers[0])? && f.seed_is_r2 {
-                ps = Some(rxn.rxn.run_reactants(&[fragment.clone(), seed.clone()])?);
+                ps = Some(rxn.rxn.run_reactants_mut([&mut *fragment, &mut *seed])?);
             }
             if fragment.has_substruct_match(&rxn.matchers[1])? && f.seed_is_r1 {
-                ps = Some(rxn.rxn.run_reactants(&[seed.clone(), fragment.clone()])?);
+                ps = Some(rxn.rxn.run_reactants_mut([seed, fragment])?);
             }
             for p in ps.into_iter().flatten() {
                 if let Some(first) = p.into_iter().next() {
@@ -865,7 +867,7 @@ pub fn brics_build_with_params<'a>(
     params: &BRICSBuildParams,
 ) -> BRICSBuild<'a> {
     let mut build = BRICSBuild {
-        fragments,
+        fragments: fragments.to_vec(),
         random,
         params: params.clone(),
         reverse: reverse_reactions_with_matchers(),
