@@ -20,7 +20,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(cmake/RDKitCxxVersion.cmake)
+include(cmake/RDKitCxxControlC.cmake)
 
+# Searched for on every configuration: the cache would keep the RDKit of an
+# earlier RDKIT_PREFIX, whose headers would then decide how the wrapper locks
+# (cmake/RDKitCxxControlC.cmake).
+unset(rdkit_DIR CACHE)
 find_package(rdkit CONFIG REQUIRED)
 # vendor/<release> holds the headers below that RDKit does not install, so
 # only a release with a directory there is supported.
@@ -214,6 +219,14 @@ if(TARGET RDKit::EHTLib)
 endif()
 
 add_library(rdkitcxx STATIC ${RDKIT_CXX_SOURCES} ${RDKIT_CXX_GENERATED_SOURCES})
+# Whether calls that match substructures may run at once
+# (rdkit-cxx/control_c_lock.h).
+rdkit_cxx_check_control_c()
+if(RDKIT_CXX_CONTROL_C_ATOMIC)
+  target_compile_definitions(rdkitcxx PRIVATE RDKIT_CXX_CONTROL_C_ATOMIC)
+elseif(RDKIT_CXX_CONTROL_C_COUNTED)
+  target_compile_definitions(rdkitcxx PRIVATE RDKIT_CXX_CONTROL_C_COUNTED)
+endif()
 # The release the wrapper compiles against, which errors.cpp compares with the
 # one loaded. Only that file needs it, so the others' flags stay the same.
 set_source_files_properties(src/errors.cpp PROPERTIES

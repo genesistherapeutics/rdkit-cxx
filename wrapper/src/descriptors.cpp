@@ -95,10 +95,13 @@ void check_property_table_atoms(const RWMol &mol) {
 // Crippen's contributions type the atoms by substructure matches, as do the
 // descriptors below that read them (SlogP_VSA, SMR_VSA, BCUT2D), the counts
 // Lipinski.cpp makes from SMARTS, and the MQNs, which include those counts
-// (control_c_lock.h).
+// (control_c_lock.h). Crippen's own calls and the SMARTS counts hold the lock
+// shared: their patterns are flyweights RDKit builds under a lock and then
+// only reads, except recursive queries, which lock themselves (Crippen's) or
+// are copied for each call (Lipinski.cpp's).
 rust::Vec<double> calc_crippen_descriptors(const RWMol &mol, bool include_hs) {
   DescriptorCacheGuard guard(mol);
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   double logp = 0.0;
   double mr = 0.0;
   Desc::calcCrippenDescriptors(mol, logp, mr, include_hs);
@@ -144,7 +147,7 @@ rust::Vec<double> calc_labute_asa_contribs(const RWMol &mol, bool include_hs) {
 // calc_crippen_descriptors.
 rust::Vec<double> calc_crippen_contribs(const RWMol &mol) {
   DescriptorCacheGuard guard(mol);
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   std::vector<double> logp(mol.getNumAtoms());
   std::vector<double> mr(mol.getNumAtoms());
   Desc::getCrippenAtomContribs(mol, logp, mr, true);
@@ -169,10 +172,10 @@ std::unique_ptr<std::string> calc_mol_formula(const RWMol &mol,
 
 #define RDKIT_CXX_COUNT(name, function) \
   std::uint32_t name(const RWMol &mol) { return function(mol); }
-#define RDKIT_CXX_COUNT_MATCHES(name, function)                  \
-  std::uint32_t name(const RWMol &mol) {                         \
-    std::lock_guard<ControlCMutex> control_c(control_c_mutex()); \
-    return function(mol);                                        \
+#define RDKIT_CXX_COUNT_MATCHES(name, function)                   \
+  std::uint32_t name(const RWMol &mol) {                          \
+    std::shared_lock<ControlCMutex> control_c(control_c_mutex()); \
+    return function(mol);                                         \
   }
 
 RDKIT_CXX_COUNT(calc_num_lipinski_hbd, Desc::calcLipinskiHBD)
@@ -216,7 +219,7 @@ RDKIT_CXX_COUNT_STEREO(calc_num_unspecified_atom_stereo_centers,
 
 std::uint32_t calc_num_rotatable_bonds(const RWMol &mol,
                                        NumRotatableBondsOptions strict) {
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   return Desc::calcNumRotatableBonds(mol, strict);
 }
 

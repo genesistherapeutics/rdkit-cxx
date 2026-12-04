@@ -108,6 +108,19 @@
 
 ### Performance
 
+- With RDKit 2026.09.3, substructure matches run in parallel across
+  threads: `Mol`'s and
+  `MolBundle`'s `has_substruct_match`, `get_substruct_match`, and
+  `get_substruct_matches`, `delete_substructs`, the Crippen descriptors, and
+  the counts RDKit makes from SMARTS (`calc_num_hbd`, `calc_num_hba`,
+  `calc_num_heteroatoms`, `calc_num_amide_bonds`,
+  `calc_num_rotatable_bonds`), so `qed` too. The build reads from RDKit's
+  `ControlCHandler.h` whether its Ctrl-C handlers may be constructed at
+  once: the handler's variables are atomic (rdkit/rdkit#9826, in RDKit from
+  2026.09.3) or RDKit counts its handlers (rdkit/rdkit#9947, in no release
+  yet). With RDKit 2026.09.1 nothing changes: its handlers race, so these
+  calls still take turns. While such calls overlap, Ctrl-C may not stop the
+  program (README, Known limitations).
 - `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
   patterns and reactions once per thread, not on every call: `qed`, the
   `fr_*` counts (85 of `calc_mol_descriptors`' 217 descriptors),

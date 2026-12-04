@@ -16,6 +16,61 @@ thread_local std::unique_lock<ControlCMutex> *held_control_c = nullptr;
 
 }  // namespace
 
+void ControlCMutex::lock() {
+  ++d_exclusive;
+  d_turn.lock();
+  d_mutex.lock();
+  control_c_held = true;
+}
+
+void ControlCMutex::unlock() {
+  control_c_held = false;
+  d_mutex.unlock();
+  d_turn.unlock();
+  --d_exclusive;
+}
+
+#if defined(RDKIT_CXX_CONTROL_C_ATOMIC) || defined(RDKIT_CXX_CONTROL_C_COUNTED)
+void ControlCMutex::lock_shared() {
+  if (d_exclusive != 0) {
+    std::lock_guard<std::mutex> turn(d_turn);
+  }
+  d_mutex.lock_shared();
+  control_c_held = true;
+#ifdef RDKIT_CXX_CONTROL_C_ATOMIC
+  // Each handler restores the SIGINT handler it found, which is RDKit's own
+  // when another handler was alive, so the handlers of holders that overlap
+  // leave RDKit's installed. No handler is alive while the first shared
+  // holder arrives or the last leaves: the first reads the process's own
+  // disposition, and the last puts it back if another holder came between.
+  std::lock_guard<std::mutex> lock(d_sharers_mutex);
+  if (d_sharers++ == 0) {
+    sigaction(SIGINT, nullptr, &d_sigint);
+    d_overlapped = false;
+  } else {
+    d_overlapped = true;
+  }
+#endif
+}
+
+void ControlCMutex::unlock_shared() {
+#ifdef RDKIT_CXX_CONTROL_C_ATOMIC
+  {
+    std::lock_guard<std::mutex> lock(d_sharers_mutex);
+    if (--d_sharers == 0 && d_overlapped) {
+      sigaction(SIGINT, &d_sigint, nullptr);
+    }
+  }
+#endif
+  control_c_held = false;
+  d_mutex.unlock_shared();
+}
+#else
+void ControlCMutex::lock_shared() { lock(); }
+
+void ControlCMutex::unlock_shared() { unlock(); }
+#endif
+
 HoldControlC::HoldControlC()
     : d_lock(control_c_mutex()), d_outer(held_control_c) {
   held_control_c = &d_lock;

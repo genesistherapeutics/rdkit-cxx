@@ -282,7 +282,14 @@ file's line count.
   - **Ctrl-C handler:** every substructure match constructs a
     `ControlCHandler`, which swaps the `SIGINT` handler through static
     variables. Every wrapper that can match therefore holds
-    `control_c_mutex()`.
+    `control_c_mutex()`. Where the build finds, in RDKit's header, that
+    handlers may be constructed at once (the variables are atomic, as in
+    RDKit 2026.09.3, or RDKit counts its handlers, as with rdkit/rdkit#9947),
+    the calls that share nothing else hold it shared and run in parallel:
+    the match methods of `Mol` and `MolBundle`, `delete_substructs`, the
+    Crippen descriptors, and the counts RDKit makes from SMARTS (`qed` is
+    made of these). The other wrappers that match still take turns, with
+    one another and with these.
   - **Single modules:** some modules' statics have their own locks, such as
     BRICS, R-group decomposition, the shape modules, and Murtagh's
     clustering.
@@ -363,9 +370,19 @@ Other limits:
   coordinate-bond SGroup; and a streamed record held back for its count
   past 1 MiB.
 
-- Substructure matching runs one call at a time across the process, since
-  every match swaps RDKit's `SIGINT` handler through static variables
-  (`control_c_mutex()`), so matching does not scale across threads.
+- With RDKit 2026.09.1, substructure matching runs one call at a time
+  across the process, so it does not scale across threads: every match
+  swaps RDKit's `SIGINT` handler through plain static variables, and those
+  writes are compiled into RDKit's libraries, so only a lock
+  (`control_c_mutex()`) keeps two matches from racing. From RDKit
+  2026.09.3, whose variables are atomic (rdkit/rdkit#9826), the plain
+  matches and pattern descriptors run in parallel (see Threads and RDKit's
+  global state); the other calls that match still take turns. While
+  parallel matches overlap, Ctrl-C may not stop the program, and it cancels
+  matches as it does a single one, without an error: those under way, and
+  with rdkit/rdkit#9947 (`rdkit-bench/build_rdkit.sh` builds an RDKit that
+  has it) every match after them too until none is running, when RDKit
+  clears its flag.
 - After a substructure match, RDKit's own `SIGINT` handler stays
   installed: `ControlCHandler` keeps the handler it replaced in one static
   variable, so nested handlers (a search's, and the one each match makes)

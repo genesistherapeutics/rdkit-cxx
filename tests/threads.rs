@@ -86,7 +86,8 @@ use rdkit_cxx::chem::rd_mol_chemical_features::{
 };
 use rdkit_cxx::chem::rd_mol_descriptors::{
     DoubleCubicLatticeVolume, Properties, PropertyFunctor, calc_crippen_descriptors,
-    get_maccs_keys_fingerprint, get_usrcat,
+    calc_num_amide_bonds, calc_num_hba, calc_num_hbd, calc_num_heteroatoms,
+    calc_num_rotatable_bonds, get_maccs_keys_fingerprint, get_usrcat,
 };
 use rdkit_cxx::chem::rd_mol_enumerator::enumerate;
 use rdkit_cxx::chem::rd_mol_hash::{HashFunction, mol_hash};
@@ -275,6 +276,7 @@ fn main() {
     phase(synthon_shapes(), substruct_matches());
     phase(inchi_written(), substruct_matches());
     phase(inchi_read(), substruct_matches());
+    phase(repeated_matches(), repeated_pattern_descriptors());
 
     // The rest: the grid centroids' cache, the property registry, DCLV's
     // surface cache, the shape modules' globals, and Murtagh's statics.
@@ -749,6 +751,44 @@ fn has_substruct_match() -> Call<(Mol, Mol)> {
     Call {
         make: |_| (mol(ASPIRIN), mol_from_smarts("c1ccccc1").unwrap()),
         run: |(mol, query)| assert!(mol.has_substruct_match(&query).unwrap()),
+    }
+}
+
+// Where RDKit's ControlCHandlers may be constructed at once, the plain matches
+// and the descriptors that match RDKit's own patterns hold the lock shared
+// (control_c_lock.h), so only RDKit orders what they share. DRD takes calls
+// that lock the same mutex one after another as ordered, so each thread
+// repeats its calls until they overlap the other threads'.
+const REPEATS: usize = 200;
+
+fn repeated_matches() -> Call<(Mol, Mol)> {
+    Call {
+        make: |_| (mol(ASPIRIN), mol_from_smarts("[$(C=O)][OH]").unwrap()),
+        run: |(mol, query)| {
+            for _ in 0..REPEATS {
+                assert!(mol.has_substruct_match(&query).unwrap());
+                assert_eq!(mol.get_substruct_match(&query).unwrap().len(), 2);
+                assert_eq!(mol.get_substruct_matches(&query).unwrap().len(), 1);
+                let deleted = delete_substructs(&mol, &query).unwrap();
+                assert_eq!(deleted.get_num_atoms(), 11);
+            }
+        },
+    }
+}
+
+fn repeated_pattern_descriptors() -> Call<Mol> {
+    Call {
+        make: |_| mol(ASPIRIN),
+        run: |mol| {
+            for _ in 0..REPEATS {
+                assert!(calc_crippen_descriptors(&mol).unwrap().0 > 0.0);
+                assert_eq!(calc_num_hbd(&mol).unwrap(), 1);
+                assert!(calc_num_hba(&mol).unwrap() > 0);
+                assert_eq!(calc_num_heteroatoms(&mol).unwrap(), 4);
+                assert_eq!(calc_num_amide_bonds(&mol).unwrap(), 0);
+                assert!(calc_num_rotatable_bonds(&mol).unwrap() > 0);
+            }
+        },
     }
 }
 

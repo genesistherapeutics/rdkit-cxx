@@ -196,12 +196,13 @@ std::mutex &brics_mutex() {
 
 // deleteSubstructs, replaceSubstructs, replaceSidechains, replaceCore with a
 // query, and fragmentOnBRICSBonds match substructures (control_c_lock.h).
+// deleteSubstructs touches only its arguments besides, so its lock is shared.
 // These, MurckoDecompose, and the fragmenters remove atoms or bonds from a
 // copy of the molecule, which trusts what check_removals checks.
 std::unique_ptr<RWMol> delete_substructs(const RWMol &mol, const RWMol &query,
                                          bool only_frags, bool use_chirality) {
   check_removals(mol);
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   return to_rwmol(
       RDKit::deleteSubstructs(mol, query, only_frags, use_chirality));
 }

@@ -282,7 +282,15 @@ its Boost.Python modules and its `.py` modules.
   and MolAlign's `RandomTransform`. RDKit's Ctrl-C handler (`ControlCHandler`, which swaps
   the SIGINT handler through static variables) has its own lock,
   `control_c_mutex()` in `rdkit-cxx/control_c_lock.h`, held for the whole call
-  by every wrapper whose RDKit call constructs one. Every substructure match
+  by every wrapper whose RDKit call constructs one. Where the build finds
+  that RDKit's handlers may be constructed at once
+  (`wrapper/cmake/RDKitCxxControlC.cmake`: the handler's variables are
+  atomic, or RDKit counts the live handlers), a wrapper may hold it shared
+  (`std::shared_lock`), which elsewhere is the same exclusive lock, if
+  besides the handler its RDKit call touches only its arguments and globals
+  RDKit guards itself, and calls no Rust closure or other wrapper; say
+  which globals in a comment. Every other wrapper holds it exclusively, so
+  it still orders what they share. Every substructure match
   does (`Substruct/vf2.hpp`), so that is the match methods and every wrapper
   whose RDKit call matches patterns: the transforms that match, reactions,
   alignment, the force-field builders, Crippen and the other descriptors and
@@ -312,7 +320,10 @@ its Boost.Python modules and its `.py` modules.
   global state or in RDKit or wrapper code (`tests/check_drd_log.py`), calls,
   from every module that writes the state one of these locks guards,
   wrappers that write it (drawing from the generator and constructing a
-  `ControlCHandler` both write), and at least one that only reads it.
+  `ControlCHandler` both write), and at least one that only reads it. The
+  wrappers that hold `control_c_mutex()` shared repeat their calls there
+  until the threads overlap, since DRD orders calls that take the same lock
+  one after another.
 - **U5.** RDKit settings kept in environment variables
   (`SetUseLegacyRingFinding`, `SetAllowNontetrahedralChirality`,
   `SetUseLegacyStereoPerception`) are set with `setenv`, which races with
