@@ -180,9 +180,17 @@ pub(crate) fn expect_ok<T>(result: std::result::Result<T, cxx::Exception>) -> T 
 /// what RDKit's pickler would write but could not read back (CONVENTIONS.md
 /// U2). Python's `ToBinary` raises for none of it, so the Rust functions
 /// return the pickle and panic with the wrapper's message (E1, as U3's
-/// constructors do).
-pub(crate) fn picklable(result: std::result::Result<Vec<u8>, cxx::Exception>) -> Vec<u8> {
-    result.unwrap_or_else(|err| panic!("{}", Error::from(err)))
+/// constructors do). The pickle comes as a C++ string, copied here in one
+/// call.
+pub(crate) fn picklable(
+    result: std::result::Result<cxx::UniquePtr<cxx::CxxString>, cxx::Exception>,
+) -> Vec<u8> {
+    let pickle = result.unwrap_or_else(|err| panic!("{}", Error::from(err)));
+    pickle
+        .as_ref()
+        .expect("RDKit returned a null pickle")
+        .as_bytes()
+        .to_vec()
 }
 
 /// Unwraps an operator's result; operators panic where Python raises.

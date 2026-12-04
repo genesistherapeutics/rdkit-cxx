@@ -83,9 +83,9 @@ std::unique_ptr<ChemicalReaction> chemical_reaction_clone(
     const ChemicalReaction &rxn);
 std::unique_ptr<ChemicalReaction> chemical_reaction_from_bin_str(
     rust::Slice<const std::uint8_t> bin_str);
-rust::Vec<std::uint8_t> chemical_reaction_to_binary(const ChemicalReaction &rxn,
-                                                    bool has_flags,
-                                                    unsigned flags);
+// Pickles as std::strings, as mol_to_binary.
+std::unique_ptr<std::string> chemical_reaction_to_binary(
+    const ChemicalReaction &rxn, bool has_flags, unsigned flags);
 const RDProps &chemical_reaction_as_props(const ChemicalReaction &rxn);
 unsigned chemical_reaction_get_num_templates(const ChemicalReaction &rxn,
                                              std::uint8_t kind);

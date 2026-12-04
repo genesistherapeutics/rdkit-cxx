@@ -199,6 +199,11 @@
   both again for every atom. Results are unchanged.
 - `bertz_ct` writes each distinct entry of the distance matrix once when it
   compares atoms' rows, not every entry of every row. Results are unchanged.
+- `Mol::to_binary` and `ChemicalReaction::to_binary`, with or without
+  property flags, build the messages of their checks only when a check
+  fails and copy the pickle in one call, where they built every message and
+  copied the pickle a byte at a time: a pickle of a ChEMBL molecule takes
+  about a quarter less time. The pickles are unchanged.
 
 ## 2026.9.2
 

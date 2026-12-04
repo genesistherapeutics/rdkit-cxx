@@ -25,8 +25,8 @@ std::unique_ptr<RWMol> mol_new();
 // Pickles, as MolToBinary and the pickle constructors in Wrap/Mol.cpp.
 std::unique_ptr<RWMol> mol_from_pkl_string(rust::Slice<const std::uint8_t> pkl,
                                            bool has_flags, unsigned flags);
-rust::Vec<std::uint8_t> mol_to_binary(const RWMol &mol, bool has_flags,
-                                      unsigned flags);
+std::unique_ptr<std::string> mol_to_binary(const RWMol &mol, bool has_flags,
+                                           unsigned flags);
 unsigned get_default_pickle_properties();
 void set_default_pickle_properties(unsigned props);
 // PropertyPickleOptions' values in a fixed order, for a test that pins them.

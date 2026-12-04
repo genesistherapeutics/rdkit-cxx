@@ -97,7 +97,7 @@ pub(crate) mod ffi {
             rxn: &ChemicalReaction,
             has_flags: bool,
             flags: u32,
-        ) -> Result<Vec<u8>>;
+        ) -> Result<UniquePtr<CxxString>>;
         fn chemical_reaction_as_props(rxn: &ChemicalReaction) -> Result<&RDProps>;
         fn chemical_reaction_get_num_templates(rxn: &ChemicalReaction, kind: u8) -> Result<u32>;
         fn chemical_reaction_get_template(

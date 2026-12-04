@@ -17,7 +17,7 @@ pub(crate) mod ffi {
         fn mol_new() -> Result<UniquePtr<RWMol>>;
         fn mol_from_pkl_string(pkl: &[u8], has_flags: bool, flags: u32)
         -> Result<UniquePtr<RWMol>>;
-        fn mol_to_binary(mol: &RWMol, has_flags: bool, flags: u32) -> Result<Vec<u8>>;
+        fn mol_to_binary(mol: &RWMol, has_flags: bool, flags: u32) -> Result<UniquePtr<CxxString>>;
         fn get_default_pickle_properties() -> Result<u32>;
         fn set_default_pickle_properties(props: u32) -> Result<()>;
         // Only the crate's unit tests call this.

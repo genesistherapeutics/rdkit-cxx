@@ -269,10 +269,13 @@ namespace {
 // The largest count MolPickler writes in one byte.
 constexpr std::size_t MAX_ONE_BYTE = 255;
 
-void check_one_byte(std::size_t count, const std::string &what) {
+// what() names the count; it is built only for the error, since every
+// pickle is checked.
+template <class What>
+void check_one_byte(std::size_t count, What what) {
   if (count > MAX_ONE_BYTE) {
     throw ValueErrorException(
-        what + " (" + std::to_string(count) +
+        what() + " (" + std::to_string(count) +
         ") cannot be pickled: MolPickler writes the count in one byte, and "
         "cannot read back the pickle it writes past 255");
   }
@@ -280,10 +283,10 @@ void check_one_byte(std::size_t count, const std::string &what) {
 
 // pickleQuery writes a node's number of children in one byte, in a molecule
 // of any size.
-template <class Query>
-void check_children(const Query &query, const std::string &where) {
+template <class Query, class Where>
+void check_children(const Query &query, Where where) {
   check_one_byte(query.endChildren() - query.beginChildren(),
-                 where + "query's number of children");
+                 [&] { return where() + "query's number of children"; });
 }
 
 // Bond queries hold no recursive queries, so only their children are counted.
@@ -298,7 +301,7 @@ void check_bond_queries(const RDKit::ROMol &mol, const std::string &where) {
   while (!queries.empty()) {
     const auto *query = queries.back();
     queries.pop_back();
-    check_children(*query, where + "bond ");
+    check_children(*query, [&] { return where + "bond "; });
     for (auto child = query->beginChildren(); child != query->endChildren();
          ++child) {
       if (seen.insert(child->get()).second) {
@@ -337,23 +340,28 @@ void check_one_byte_groups(const RDKit::ROMol &mol, const std::string &where,
     if (!keep(num_distinct(atoms), num_distinct(sgroup.getBonds()))) {
       continue;
     }
-    const auto at = where + "substance group " + std::to_string(i) + "'s ";
-    check_one_byte(sgroup.getAtoms().size(), at + "number of atoms");
-    check_one_byte(parents.size(), at + "number of parent atoms");
-    check_one_byte(sgroup.getBonds().size(), at + "number of bonds");
-    check_one_byte(sgroup.getBrackets().size(), at + "number of brackets");
-    check_one_byte(sgroup.getCStates().size(), at + "number of CStates");
+    auto at = [&](const char *what) {
+      return [&, what] {
+        return where + "substance group " + std::to_string(i) + "'s " + what;
+      };
+    };
+    check_one_byte(sgroup.getAtoms().size(), at("number of atoms"));
+    check_one_byte(parents.size(), at("number of parent atoms"));
+    check_one_byte(sgroup.getBonds().size(), at("number of bonds"));
+    check_one_byte(sgroup.getBrackets().size(), at("number of brackets"));
+    check_one_byte(sgroup.getCStates().size(), at("number of CStates"));
     check_one_byte(sgroup.getAttachPoints().size(),
-                   at + "number of attachment points");
+                   at("number of attachment points"));
   }
   const auto &groups = mol.getStereoGroups();
-  check_one_byte(groups.size(), where + "number of stereo groups");
+  check_one_byte(groups.size(),
+                 [&] { return where + "number of stereo groups"; });
   for (const auto &group : groups) {
     // A stereo group holds each atom and bond once.
     check_one_byte(std::min(group.getAtoms().size(), atom_room),
-                   where + "stereo group's number of atoms");
+                   [&] { return where + "stereo group's number of atoms"; });
     check_one_byte(std::min(group.getBonds().size(), bond_room),
-                   where + "stereo group's number of bonds");
+                   [&] { return where + "stereo group's number of bonds"; });
   }
 }
 
@@ -369,31 +377,39 @@ void check_one_byte_groups(const RDKit::ROMol &mol, const std::string &where,
 // least as many. (As rdkit-2024.09's wrapper.)
 constexpr std::size_t kPickleCountMax = 65535;
 
-void check_prop_count(const RDKit::RDProps &props, const std::string &what) {
+// As check_one_byte, what() is built only for the error.
+template <class What>
+void check_prop_count(const RDKit::RDProps &props, What what) {
   auto count = props.getDict().size();
   if (count > kPickleCountMax) {
     throw ValueErrorException(
-        what + " has " + std::to_string(count) +
+        what() + " has " + std::to_string(count) +
         " properties, more than a molecule pickle counts (65535)");
   }
 }
 
 void check_prop_counts(const RDKit::ROMol &mol, const std::string &where) {
-  check_prop_count(mol, where + "molecule");
+  check_prop_count(mol, [&] { return where + "molecule"; });
   for (auto conf = mol.beginConformers(); conf != mol.endConformers(); ++conf) {
-    check_prop_count(**conf,
-                     where + "conformer " + std::to_string((*conf)->getId()));
+    check_prop_count(**conf, [&] {
+      return where + "conformer " + std::to_string((*conf)->getId());
+    });
   }
   for (const auto *atom : mol.atoms()) {
-    check_prop_count(*atom, where + "atom " + std::to_string(atom->getIdx()));
+    check_prop_count(*atom, [&] {
+      return where + "atom " + std::to_string(atom->getIdx());
+    });
   }
   for (const auto *bond : mol.bonds()) {
-    check_prop_count(*bond, where + "bond " + std::to_string(bond->getIdx()));
+    check_prop_count(*bond, [&] {
+      return where + "bond " + std::to_string(bond->getIdx());
+    });
   }
   const auto &sgroups = RDKit::getSubstanceGroups(mol);
   for (std::size_t i = 0; i < sgroups.size(); ++i) {
-    check_prop_count(sgroups[i],
-                     where + "substance group " + std::to_string(i));
+    check_prop_count(sgroups[i], [&] {
+      return where + "substance group " + std::to_string(i);
+    });
   }
 }
 
@@ -409,7 +425,7 @@ void check_picklable_mol(const RDKit::ROMol &mol, bool nested) {
 }
 
 void check_atom_query(const AtomQuery &query) {
-  check_children(query, "an atom ");
+  check_children(query, [] { return std::string("an atom "); });
 }
 
 }  // namespace

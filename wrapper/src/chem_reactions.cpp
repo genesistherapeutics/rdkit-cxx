@@ -656,15 +656,14 @@ std::unique_ptr<ChemicalReaction> chemical_reaction_from_bin_str(
   return rxn;
 }
 
-rust::Vec<std::uint8_t> chemical_reaction_to_binary(const ChemicalReaction &rxn,
-                                                    bool has_flags,
-                                                    unsigned flags) {
+std::unique_ptr<std::string> chemical_reaction_to_binary(
+    const ChemicalReaction &rxn, bool has_flags, unsigned flags) {
   check_picklable_templates(rxn);
   std::string res;
   RDKit::ReactionPickler::pickleReaction(
       rxn, res,
       has_flags ? flags : RDKit::MolPickler::getDefaultPickleProperties());
-  return to_vec(res);
+  return own(std::move(res));
 }
 
 const RDProps &chemical_reaction_as_props(const ChemicalReaction &rxn) {

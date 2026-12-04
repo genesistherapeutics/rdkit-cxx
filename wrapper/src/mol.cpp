@@ -38,21 +38,18 @@ std::unique_ptr<RWMol> mol_from_pkl_string(rust::Slice<const std::uint8_t> pkl,
   return mol;
 }
 
-rust::Vec<std::uint8_t> mol_to_binary(const RWMol &mol, bool has_flags,
-                                      unsigned flags) {
+// The pickle as a std::string, which Rust copies in one call: a rust::Vec
+// takes each byte through calls into Rust.
+std::unique_ptr<std::string> mol_to_binary(const RWMol &mol, bool has_flags,
+                                           unsigned flags) {
   check_picklable(mol);
-  std::string res;
+  auto res = std::make_unique<std::string>();
   if (has_flags) {
-    RDKit::MolPickler::pickleMol(mol, res, flags);
+    RDKit::MolPickler::pickleMol(mol, *res, flags);
   } else {
-    RDKit::MolPickler::pickleMol(mol, res);
+    RDKit::MolPickler::pickleMol(mol, *res);
   }
-  rust::Vec<std::uint8_t> bytes;
-  bytes.reserve(res.size());
-  for (char c : res) {
-    bytes.push_back(static_cast<std::uint8_t>(c));
-  }
-  return bytes;
+  return res;
 }
 
 // RDKit guards the default with a mutex in thread-safe builds
