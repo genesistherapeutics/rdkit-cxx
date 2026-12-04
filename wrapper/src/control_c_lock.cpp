@@ -14,6 +14,14 @@ namespace {
 // The lock the thread's innermost HoldControlC holds, if any.
 thread_local std::unique_lock<ControlCMutex> *held_control_c = nullptr;
 
+#ifdef RDKIT_CXX_CONTROL_C_ATOMIC
+// Whether this thread's lock_shared took the lock exclusively.
+thread_local bool shared_held_alone = false;
+// The calls for which this thread's lock_shared shares without trying the
+// exclusive lock, since it last found the lock held.
+thread_local unsigned shared_skips_alone = 0;
+#endif
+
 }  // namespace
 
 void ControlCMutex::lock() {
@@ -32,6 +40,21 @@ void ControlCMutex::unlock() {
 
 #if defined(RDKIT_CXX_CONTROL_C_ATOMIC) || defined(RDKIT_CXX_CONTROL_C_COUNTED)
 void ControlCMutex::lock_shared() {
+#ifdef RDKIT_CXX_CONTROL_C_ATOMIC
+  // Alone, this holder's handler overlaps none, so it records nothing.
+  // shortcut: a thread that finds the lock held shares for the next 64
+  // calls, so threads that match at once rarely shut one another out; tune
+  // the count if many threads that match now and then measure slower.
+  if (shared_skips_alone != 0) {
+    --shared_skips_alone;
+  } else if (d_exclusive == 0 && d_mutex.try_lock()) {
+    shared_held_alone = true;
+    control_c_held = true;
+    return;
+  } else {
+    shared_skips_alone = 64;
+  }
+#endif
   if (d_exclusive != 0) {
     std::lock_guard<std::mutex> turn(d_turn);
   }
@@ -55,6 +78,12 @@ void ControlCMutex::lock_shared() {
 
 void ControlCMutex::unlock_shared() {
 #ifdef RDKIT_CXX_CONTROL_C_ATOMIC
+  if (shared_held_alone) {
+    shared_held_alone = false;
+    control_c_held = false;
+    d_mutex.unlock();
+    return;
+  }
   {
     std::lock_guard<std::mutex> lock(d_sharers_mutex);
     if (--d_sharers == 0 && d_overlapped) {

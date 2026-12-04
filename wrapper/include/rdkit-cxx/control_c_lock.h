@@ -77,7 +77,13 @@ class ControlCMutex {
   void lock();
   void unlock();
   // An exclusive lock unless the build found that RDKit's handlers may be
-  // constructed at once.
+  // constructed at once. With atomic handler variables, a shared locker
+  // that finds the lock free and no exclusive locker waiting takes it
+  // exclusively: no handler can then overlap its own, so it need not read
+  // SIGINT's disposition, a system call that a thread alone would otherwise
+  // make on every call. Shared lockers that come meanwhile wait for that
+  // one call, and a thread that finds the lock held only shares for a
+  // while, so threads that match at once keep sharing.
   void lock_shared();
   void unlock_shared();
 
