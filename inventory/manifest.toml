@@ -884,7 +884,7 @@ overloads_note = "useSVG=True is mols_to_grid_image_use_svg (A4); returnPNG, whi
 
 [[entry]]
 python = "rdkit.Chem.Draw.MolsToImage"
-reason = "pastes MolToImage's PIL images side by side into a new PIL image; Rust has no PIL images, and mols_to_grid_image with every molecule in one row draws them so"
+reason = "pastes MolToImage's PIL images side by side into a new PIL image; Rust has no PIL images, and mols_to_grid_image_with_params with every molecule in one row and draw_options' draw_mols_same_scale off draws each at its own scale, as MolsToImage does"
 
 [[entry]]
 python = "rdkit.Chem.Draw.ReactionToImage"
