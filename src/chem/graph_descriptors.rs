@@ -401,7 +401,11 @@ impl<K: Eq + Hash> OrderedCounts<K> {
 /// four decimals, in their first `cutoff` entries, numbered from 1 in the
 /// order they first appear. Python's `_AssignSymmetryClasses`.
 fn assign_symmetry_classes(bd_mat: &[Vec<f64>], num_atoms: usize, cutoff: i32) -> Vec<usize> {
-    let mut keys_seen: HashMap<String, usize> = HashMap::new();
+    // Python's keys are the entries' texts; each distinct entry is written
+    // once.
+    let mut texts: HashMap<String, usize> = HashMap::new();
+    let mut text_of: HashMap<u64, usize> = HashMap::new();
+    let mut keys_seen: HashMap<Vec<usize>, usize> = HashMap::new();
     bd_mat[..num_atoms]
         .iter()
         .map(|row| {
@@ -417,9 +421,14 @@ fn assign_symmetry_classes(bd_mat: &[Vec<f64>], num_atoms: usize, cutoff: i32) -
             } else {
                 i64::from(cutoff).min(len)
             };
-            let key: String = sorted[..end as usize]
+            let key: Vec<usize> = sorted[..end as usize]
                 .iter()
-                .map(|value| format!("{value:.4},"))
+                .map(|value| {
+                    *text_of.entry(value.to_bits()).or_insert_with(|| {
+                        let next = texts.len();
+                        *texts.entry(format!("{value:.4}")).or_insert(next)
+                    })
+                })
                 .collect();
             let next = keys_seen.len();
             *keys_seen.entry(key).or_insert(next) + 1

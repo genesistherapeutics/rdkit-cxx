@@ -162,6 +162,8 @@
   `get_atomic_weights_for_fingerprint` or `get_atomic_weights_for_model`
   weighs its atoms, as the RDKit and atom-pair ones do, where they computed
   both again for every atom. Results are unchanged.
+- `bertz_ct` writes each distinct entry of the distance matrix once when it
+  compares atoms' rows, not every entry of every row. Results are unchanged.
 
 ## 2026.9.2
 
