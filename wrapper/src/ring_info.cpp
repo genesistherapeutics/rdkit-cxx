@@ -173,13 +173,14 @@ unsigned ring_info_num_ring_families(const RWMol &mol) {
 // static_cast in release builds, which is undefined for a count outside
 // unsigned int's range. The count grows exponentially with the rings (a ring
 // of n diamonds has 2^n + n relevant cycles), and RDL returns
-// RDL_INVALID_RC_COUNT (DBL_MAX) for one too large to compute. RDKit 2026.09
-// checks the ring info and the ring families first; the wrapper keeps those
-// checks and checks the count before it is converted.
+// RDL_INVALID_RC_COUNT (DBL_MAX) for one too large to compute. RDKit
+// 2026.09.1 checks the ring info and the ring families first (2026.09.3
+// returns 0 without the families, and checks the count itself); the wrapper
+// leaves those cases to RDKit and checks the count before it is converted.
 unsigned ring_info_num_relevant_cycles(const RWMol &mol) {
   const auto *info = mol.getRingInfo();
   if (!info->isInitialized() || !info->areRingFamiliesInitialized()) {
-    // RDKit's own preconditions report these, before its cast.
+    // RDKit handles these itself, before its cast.
     return info->numRelevantCycles();
   }
   double count = RDL_getNofRC(info->dp_urfData.get());

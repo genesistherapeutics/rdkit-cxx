@@ -59,9 +59,7 @@ void check_erg_arguments(const RDKit::ROMol &mol, std::int32_t min_path,
 std::unique_ptr<RWMol> reduced_graph(const RWMol &mol) {
   check_removals(mol);
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
-  std::unique_ptr<RDKit::ROMol> graph(
-      RDKit::ReducedGraphs::generateMolExtendedReducedGraph(mol));
-  return std::make_unique<RWMol>(*graph);
+  return to_rwmol(RDKit::ReducedGraphs::generateMolExtendedReducedGraph(mol));
 }
 
 rust::Vec<double> erg_fingerprint(const RDKit::ROMol &graph,

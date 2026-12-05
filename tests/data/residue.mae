@@ -1,0 +1,60 @@
+{
+ s_m_m2io_version
+ :::
+ 2.0.0
+}
+f_m_ct {
+ s_m_title
+ r_rdk_score
+ i_rdkit_rank
+ b_user_flag
+ s_user_note
+ :::
+ "residue with a metal"
+ 0.25
+ 3
+ 1
+ "a \"quoted\" note"
+ m_atom[7] {
+  # First column is atom index #
+  i_m_atomic_number
+  r_m_x_coord
+  r_m_y_coord
+  r_m_z_coord
+  i_m_formal_charge
+  s_m_pdb_atom_name
+  s_m_pdb_residue_name
+  s_m_chain_name
+  s_m_insertion_code
+  i_m_residue_number
+  r_m_pdb_occupancy
+  r_m_pdb_tfactor
+  i_sd__MolFileRLabel
+  b_user_marked
+  s_rdkit_tag
+  r_user_weight
+  :::
+  1 7 0.000000 0.000000 0.000000 0 " N  " "GLY " A <> 5 1.0 12.34 <> 1 first 0.5
+  2 6 1.450000 0.000000 0.000000 0 " CA " "GLY " A B 5 0.5 <> <> 0 <> <>
+  3 6 2.000000 1.400000 0.200000 0 " C  " "GLY " A <> 5 <> 7.5 <> <> "third atom" 1e-3
+  4 8 3.200000 1.600000 0.300000 0 " O  " <> <> <> <> <> <> <> <> <> <>
+  5 30 0.500000 -1.900000 0.400000 2 <> "ZN  " A <> 6 1.0 20.0 <> <> metal <>
+  6 -2 1.900000 -0.800000 -1.200000 0 <> <> <> <> <> <> <> 1 <> <> <>
+  7 0 5.000000 5.000000 5.000000 0 " X  " <> <> <> <> <> <> <> <> removed <>
+  :::
+ }
+ m_bond[7] {
+  i_m_from
+  i_m_to
+  i_m_order
+  :::
+  1 1 2 1
+  2 2 1 1
+  3 2 3 1
+  4 3 4 2
+  5 1 5 17
+  6 2 6 1
+  7 4 5 0
+  :::
+ }
+}

@@ -109,6 +109,7 @@ const BRIDGES: &[&str] = &[
     "synthon_space_search",
     "inchi",
     "trajectory",
+    "eht",
 ];
 
 fn main() {

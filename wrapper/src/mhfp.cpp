@@ -40,7 +40,7 @@ std::unique_ptr<RWMol> parse(rust::Str smiles) {
     throw RDKit::SmilesParse::SmilesParseException("could not parse SMILES '" +
                                                    std::string(smiles) + "'");
   }
-  return std::make_unique<RWMol>(*mol);
+  return mol;
 }
 
 // CreateShingling writes the environment of each atom, out to each radius,

@@ -14,8 +14,13 @@
 //! as that dictionary does, and a [`RecapHierarchyNode`] borrows one; maps
 //! by SMILES are lists of (SMILES, node) pairs in the order Python's
 //! dictionaries keep them.
+//!
+//! Python parses its reactions once, on import; [`reactions`] returns new
+//! ones, and decomposing runs ones each thread parses once, since a
+//! `ChemicalReaction` cannot be shared between threads (CONVENTIONS.md S4).
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 
 use crate::Result;
 use crate::chem::rd_chem_reactions::{ChemicalReaction, reaction_from_smarts};
@@ -49,6 +54,11 @@ pub fn reactions() -> Vec<ChemicalReaction> {
         .into_iter()
         .map(|sma| reaction_from_smarts(sma).expect("the RECAP reaction SMARTS parse"))
         .collect()
+}
+
+thread_local! {
+    /// Mutable, since running a reaction initializes it (S4).
+    static REACTIONS: RefCell<Vec<ChemicalReaction>> = RefCell::new(reactions());
 }
 
 /// A list of (SMILES, node index) pairs that keeps the first position of
@@ -133,24 +143,39 @@ impl RecapHierarchy {
         params: &RecapDecomposeParams,
     ) -> Result<RecapHierarchyNode<'_>> {
         let m_smi = mol_to_smiles(mol)?;
-        if let Some(&idx) = self.by_smiles.get(&m_smi) {
-            self.root = Some(idx);
-            return Ok(self.node(idx));
-        }
+        let res = match self.by_smiles.get(&m_smi) {
+            Some(&idx) => idx,
+            None => REACTIONS
+                .with_borrow_mut(|reactions| self.decompose(mol, m_smi, params, reactions))?,
+        };
+        self.root = Some(res);
+        Ok(self.node(res))
+    }
+
+    /// Adds the molecule's node and those of its fragments, and returns its
+    /// index.
+    fn decompose(
+        &mut self,
+        mol: &Mol,
+        m_smi: String,
+        params: &RecapDecomposeParams,
+        reactions: &mut [ChemicalReaction],
+    ) -> Result<usize> {
         let only_use = params
             .only_use_reactions
             .as_ref()
             .filter(|only| !only.is_empty());
         let res = self.add(mol.clone(), m_smi);
-        let mut active_pool = std::collections::VecDeque::from([res]);
-        let mut reactions = reactions();
+        let mut active_pool = VecDeque::from([res]);
         while let Some(node) = active_pool.pop_front() {
             let n_smi = self.nodes[node].smiles.clone();
             for (rxn_idx, reaction) in reactions.iter_mut().enumerate() {
                 if only_use.is_some_and(|only| !only.contains(&rxn_idx)) {
                     continue;
                 }
-                let ps = reaction.run_reactants(std::slice::from_ref(&self.nodes[node].mol))?;
+                // The node's own molecule, which RDKit does not copy.
+                let ps =
+                    reaction.run_reactants_mut(std::slice::from_mut(&mut self.nodes[node].mol))?;
                 for prod_seq in ps {
                     let mut t_seq = Vec::with_capacity(prod_seq.len());
                     for (idx, prod) in prod_seq.iter().enumerate() {
@@ -202,8 +227,7 @@ impl RecapHierarchy {
                 }
             }
         }
-        self.root = Some(res);
-        Ok(self.node(res))
+        Ok(res)
     }
 
     fn add(&mut self, mol: Mol, smiles: String) -> usize {

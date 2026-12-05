@@ -88,8 +88,11 @@ its Boost.Python modules and its `.py` modules.
   There are no mutable iterators. Code mutates by index, because two live
   `XMut`s into one molecule would alias. Filtered sequences (`GetAromaticAtoms`) return a
   `Vec` of views.
-- **W6.** Functions that return new molecules copy into an `RWMol`; vectors
-  of molecules cross as `MolList`, moved out one at a time by
+- **W6.** Functions that return new molecules return an `RWMol`. A molecule
+  RDKit has just made, which nothing else holds, is taken over without a
+  copy (`to_rwmol` and `take_rwmol` in `rdkit-cxx/mol_checks.h`); one RDKit
+  still holds (in a catalog, a reaction, a supplier's result) is copied.
+  Vectors of molecules cross as `MolList`, moved out one at a time by
   `mol_list_into_vec`.
 - **W7.** `RWMol` wraps a `Mol` and implements `Deref<Target = Mol>` and
   `DerefMut`, so every `Mol` method works on it; `From<Mol> for RWMol` and
@@ -282,7 +285,15 @@ its Boost.Python modules and its `.py` modules.
   and MolAlign's `RandomTransform`. RDKit's Ctrl-C handler (`ControlCHandler`, which swaps
   the SIGINT handler through static variables) has its own lock,
   `control_c_mutex()` in `rdkit-cxx/control_c_lock.h`, held for the whole call
-  by every wrapper whose RDKit call constructs one. Every substructure match
+  by every wrapper whose RDKit call constructs one. Where the build finds
+  that RDKit's handlers may be constructed at once
+  (`wrapper/cmake/RDKitCxxControlC.cmake`: the handler's variables are
+  atomic, or RDKit counts the live handlers), a wrapper may hold it shared
+  (`std::shared_lock`), which elsewhere is the same exclusive lock, if
+  besides the handler its RDKit call touches only its arguments and globals
+  RDKit guards itself, and calls no Rust closure or other wrapper; say
+  which globals in a comment. Every other wrapper holds it exclusively, so
+  it still orders what they share. Every substructure match
   does (`Substruct/vf2.hpp`), so that is the match methods and every wrapper
   whose RDKit call matches patterns: the transforms that match, reactions,
   alignment, the force-field builders, Crippen and the other descriptors and
@@ -292,7 +303,9 @@ its Boost.Python modules and its `.py` modules.
   shape modules, and InChI conversion, besides the embedder,
   DetermineBonds, and the CIP labeler. Such a call runs on the calling
   thread the work RDKit would split across its own threads, which the lock
-  cannot order (the wrapper's own threads take it in turn), and releases the
+  cannot order (the wrapper's own threads take it in turn; the embedder's
+  run from RDKit 2026.09.3, where they share only what RDKit guards), and
+  releases the
   lock while a Rust closure it calls between matches runs (a property
   functor, tautomer callback or score, validation method, filter matcher, or
   FMCS typer or callback; new wrappers use `HoldControlC` and
@@ -312,7 +325,10 @@ its Boost.Python modules and its `.py` modules.
   global state or in RDKit or wrapper code (`tests/check_drd_log.py`), calls,
   from every module that writes the state one of these locks guards,
   wrappers that write it (drawing from the generator and constructing a
-  `ControlCHandler` both write), and at least one that only reads it.
+  `ControlCHandler` both write), and at least one that only reads it. The
+  wrappers that hold `control_c_mutex()` shared repeat their calls there
+  until the threads overlap, since DRD orders calls that take the same lock
+  one after another.
 - **U5.** RDKit settings kept in environment variables
   (`SetUseLegacyRingFinding`, `SetAllowNontetrahedralChirality`,
   `SetUseLegacyStereoPerception`) are set with `setenv`, which races with

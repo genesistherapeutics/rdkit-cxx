@@ -1,5 +1,230 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- The crate builds with RDKit 2026.09.3 as well as 2026.09.1
+  (`wrapper/vendor/2026.09.3/`), and `environment.yml` pins 2026.09.3. The
+  tests, the ports of Python modules, and their defaults now follow
+  2026.09.3. With 2026.09.1 the crate still builds, and 14 of its tests
+  fail: they expect what RDKit 2026.09.3 gives. RDKit 2026.09.2 is not
+  accepted. What RDKit added in these releases (the enumerator's
+  `useRingSystemFilter` and the rest) waits for the next series
+  (CONVENTIONS.md A7).
+- With RDKit 2026.09.3 the bindings give what RDKit now gives:
+  - `Bond::get_bond_type_as_double` is 0.0 for a bond type without an
+    order, which was `Error::Runtime`.
+  - `RingInfo::num_relevant_cycles` is 0 without the ring families, which
+    was `Error::Runtime`. Rings come in another order for some molecules:
+    `torsion_fingerprints` lists a test ligand's ring torsions in another
+    order, and Pharm3D's downsampled bounds matrices are smaller for two of
+    the CDK2 test molecules.
+  - `StereoEnumerationOptions::default()` has `max_isomers` 16384 and
+    `random_seed` 0xC0FFEE, and `StereoisomerEnumerator` leaves out isomers
+    whose ring systems cannot exist in 3D, seeds its embedding, and with
+    `try_embedding` embeds a molecule without stereo elements too.
+  - MHFP shinglings come from a canonically renumbered molecule, and the
+    double cubic lattice volume and the Gaussian shape overlays return
+    other values for some inputs.
+  - `from_base64` of a bit vector is `Error::Value` for text that is not
+    padded. The wrapper now checks the text as the generalized substructure
+    reader does and passes it unchanged; the padding it appended to keep
+    2026.09.1's decoder inside its buffer is text 2026.09.3 refuses.
+- Ports changed as their Python modules did in RDKit 2026.09.2 and
+  2026.09.3, under either release:
+  - `rd_mhfp_fingerprint::EncodeParams::default()` no longer kekulizes.
+  - `fold_to_target_density` folds while the density is below the target,
+    where Python's condition used to be the reverse.
+  - `calc_enrichment` counts the actives among the first
+    `max(1, ceil(fraction * n))` samples for each fraction, in any order of
+    the fractions; it walked ascending fractions and gave no value for one
+    that reached the last sample.
+  - The similarity maps' count weights take an atom once for each
+    occurrence of a bit; an atom a cyclic torsion visits twice counted
+    twice.
+  - `sps`, the four EState index extremes, and `balaban_j` are 0.0 for a
+    molecule without (heavy) atoms, which were `Error::Value`, so
+    `calc_mol_descriptors` has values there.
+  - `qed` adds its terms in the order of RDKit's `calcQED`, and `ipc` and
+    `avg_ipc` call RDKit's `calcIpc` where the release has it (2026.09.3);
+    both move by a few last bits.
+  - `Data/BaseFeatures.fdef`, which `pharm_2d` embeds, is 2026.09.3's.
+  - `graphs::characteristic_polynomial` is not changed: it is still the Le
+    Verrier recursion, which Python 2026.09.3 replaced with an expansion
+    from NumPy's eigenvalues because the recursion has no significant
+    digits left beyond roughly 80 atoms. Below that the two agree to
+    rounding.
+
+### Fixes
+
+- `rd_determine_bonds`: the Hückel option (`use_hueckel`) of
+  `determine_connectivity_with_params` and `determine_bonds_with_params` no
+  longer runs RDKit's `EHTTools::runMol`, whose YAeHMOP driver read outside
+  the orbital energies for any molecule with one or two electrons or with
+  every orbital full (H2 already) and used its temporary files after closing
+  them; the checks in front of it could not exclude either. The wrapper takes
+  the reduced overlap populations from `rd_eht_tools::run_mol` and bonds the
+  atoms RDKit's `connectivityHueckel` bonds. The bonds, bond orders, and
+  charges equal Python's for the 29 reference cases
+  (`tests/data/hueckel_expected.py`), and the option now has `run_mol`'s
+  limits: it is `Error::Value`, with the molecule left as it was, for the
+  elements `run_mol` refuses, and it reads YAeHMOP's built-in parameters, so
+  it works without `RDBASE` and ignores `BIND_PARM_FILE`.
+- `rd_chem_reactions`: `reactions_from_cdxml_block`,
+  `reactions_from_cdxml_file`, their `_with_params` forms, and their
+  parameter types are removed. RDKit reads CDXML through the ChemDraw SDK,
+  which reads memory it has freed for malformed documents (mutated copies of
+  RDKit's own CDXML test files, in `parseBond`; Python's
+  `ReactionsFromCDXMLFile` does the same), besides overflowing signed
+  integers and allocating without bound, and the wrapper's checks of the
+  text could not exclude that. The manifest lists `ReactionsFromCDXMLBlock`
+  and `ReactionsFromCDXMLFile` as not bound, with `MolsFromCDXML`.
+- A CXSMILES data substance group whose fields end early, as in
+  `CCO |SgD:2:pKa|`, is `Error::Parse` with RDKit's message, not
+  `Error::Runtime`: RDKit refuses it with a precondition
+  (`parse_data_sgroup_attr`) where other bad extensions are a parse error,
+  and Python's `MolFromSmiles` and `MolFromSmarts` return `None` for both.
+  This holds for `mol_from_smiles`, `mol_from_smarts`, their `_with_params`
+  forms, `mol_from_png_string` and `mol_from_png_file`,
+  `reaction_from_smarts`, `reaction_from_smiles`, and the PNG readers of
+  reactions.
+
+### Bindings
+
+- `chem::rd_eht_tools`: `run_mol`, `run_mol_with_params`, and `EHTResults`,
+  the extended Hückel calculations of `rdkit.Chem.rdEHTTools`, which were
+  unbound because RDKit's `runMol` reads files it has closed and YAeHMOP's
+  driver exits the process or reads outside its buffers (for hydrogen
+  already). The wrapper calls YAeHMOP's routines for the overlap matrix, the
+  Hamiltonian, and the population analyses on its own buffers, and does the
+  driver's other steps itself with every index checked. Results equal
+  Python's for the 80 reference molecules Python finishes
+  (`tests/rd_eht_tools.rs`); molecules Python exits on are `Error::Value`,
+  and so are 16 elements (gadolinium, hafnium, francium, and the actinides
+  from actinium except thorium and uranium) whose parameters have an orbital
+  YAeHMOP's routines cannot take. `wrapper/third_party/yaehmop` holds the three
+  YAeHMOP headers the conda packages leave out.
+- `chem::rdmolfiles::MaeMolSupplier`, the reader of Schrödinger Maestro
+  files, which was unbound because maeparser, which RDKit reads them with,
+  reads past its buffer and overflows its integers on malformed text, and
+  RDKit's supplier trusts what it returns (a bond order outside its table, an
+  atom number of `INT_MIN`, a chirality label without its fields). The
+  supplier is a Rust port of both, with no C++ of its own: the molecules,
+  properties, and errors equal Python's for RDKit's Maestro test files and
+  one written for the columns they lack (`tests/mae_mol_supplier.rs`), and
+  malformed text is `Error::Runtime`.
+
+### Performance
+
+- With RDKit 2026.09.3, substructure matches run in parallel across
+  threads: `Mol`'s and
+  `MolBundle`'s `has_substruct_match`, `get_substruct_match`, and
+  `get_substruct_matches`, `delete_substructs`, the Crippen descriptors, and
+  the counts RDKit makes from SMARTS (`calc_num_hbd`, `calc_num_hba`,
+  `calc_num_heteroatoms`, `calc_num_amide_bonds`,
+  `calc_num_rotatable_bonds`), so `qed` too. The build reads from RDKit's
+  `ControlCHandler.h` whether its Ctrl-C handlers may be constructed at
+  once: the handler's variables are atomic (rdkit/rdkit#9826, in RDKit from
+  2026.09.3) or RDKit counts its handlers (rdkit/rdkit#9947, in no release
+  yet). With RDKit 2026.09.1 nothing changes: its handlers race, so these
+  calls still take turns. While such calls overlap, Ctrl-C may not stop the
+  program (README, Known limitations).
+- With RDKit 2026.09.3, `embed_multiple_confs` embeds on `num_threads` of
+  RDKit's threads, as Python does, and a seeded embedding gives the same
+  conformers on any number of them. It ran on the calling thread whatever
+  `num_threads` asked for, and still does with RDKit 2026.09.1, whose
+  embedder threads race (fixed by rdkit/rdkit#9820, #9821, and #9822).
+- `chem::qed`, `chem::fragments`, and `chem::brics` parse their SMARTS
+  patterns and reactions once per thread, not on every call: `qed`, the
+  `fr_*` counts (85 of `calc_mol_descriptors`' 217 descriptors),
+  `find_brics_bonds`, and the `brics_decompose` functions. Results are
+  unchanged. The functions that return patterns (`qed::acceptors`,
+  `brics::reactions`, and the rest) still return new ones.
+- `calc_mol_descriptors` computes once per molecule the vectors several of
+  its descriptors are entries or functions of, as Python does by caching
+  them on the molecule: the BCUT2D, SlogP_VSA, SMR_VSA, PEOE_VSA, EState_VSA,
+  and VSA_EState vectors, the Crippen logP and MR, the EState indices, the
+  Gasteiger charges, and, with RDKit 2026.09.1, the coefficients `Ipc` and
+  `AvgIpc` share. Results are unchanged, and each descriptor's own function
+  still computes afresh (CONVENTIONS.md U8).
+- The `brics_decompose` functions run each reaction on the fragment itself,
+  as Python does, not on a copy made for every reaction. The fragments'
+  SMILES are unchanged. The leaf fragments `brics_decompose_return_mols`
+  returns no longer carry the atom bookmarks a reaction leaves on its
+  products: RDKit clears a reactant's, as it does Python's.
+- The EState `type_atoms` and `fingerprint_mol`, the SATIS types,
+  `assign_patty_types` with the Sheridan BP and BT fingerprints, and the
+  torsion lists of `chem::torsion_fingerprints` parse their SMARTS patterns
+  once per thread, not on every call. Results are unchanged. The functions
+  that return patterns (`es_patterns`, `satis::special_cases`, and the rest)
+  still return new ones.
+- `recap_decompose` and `enumerate_heterocycles` parse their reactions once
+  per thread, not on every call, and they, `brics_build`, and
+  `enumerate_library_from_reaction` run each reaction without copying
+  molecules they already own, as Python does: the hierarchy's nodes, the
+  enumeration's molecules, and one copy of each fragment or sidechain, not
+  two for every reaction run. The products are unchanged; RDKit clears those
+  reactants' atom bookmarks, as it does Python's. `enumerate_heterocycles`
+  with a depth no longer copies the molecules of the last level.
+  `recap::reactions` and `get_heterocycle_reactions` still return new
+  reactions.
+- `MolecularDescriptorCalculator::calc_descriptors` computes the vectors
+  several descriptors share once per molecule, as `calc_mol_descriptors`
+  does. Results are unchanged.
+- `fraggle_sim` parses its patterns once per thread, and
+  `get_fraggle_similarity` computes the two molecules' fingerprints and
+  per-atom bits once, not for every fragmentation of the query, and each
+  fragmentation's fingerprint once, not twice. Results are unchanged.
+- `run_reactants`, `run_reactant`, and the ports that run reactions no
+  longer copy each product on its way from RDKit: a product nothing else
+  holds is moved. Products are unchanged.
+- `delete_substructs`, `replace_sidechains`, `replace_core`,
+  `murcko_decompose`, `combine_mols`, `fragment_on_bonds`,
+  `fragment_on_brics_bonds`, and the `molzip` functions return the molecule
+  RDKit makes, not a copy of it, which halves the copies `SaltRemover` makes
+  for each salt it tries. Results are unchanged.
+- The other functions that return a molecule RDKit has just made no longer
+  copy it either. `get_mol_frags_as_mols`, `renumber_atoms`,
+  `path_to_submol`, `generate_mol_extended_reduced_graph`, the isomers of
+  `StereoisomerEnumerator`, and the hits a synthon search passes to its
+  callback are the molecules RDKit makes. Where RDKit makes an `ROMol`, or
+  returns the molecule in a shared pointer that nothing else holds, its
+  atoms, bonds, conformers, and properties move into the Rust molecule:
+  `split_mol_by_pdb_residues`, `split_mol_by_pdb_chain_id`,
+  `replace_substructs`, `fragment_on_some_bonds`, the
+  `parse_mol_query_def_file` functions, the normalizer and the canonical
+  tautomer of `rd_mol_standardize` (and its `Pipeline`), the structures of
+  `ResonanceMolSupplier`, `rd_mol_enumerator::enumerate`,
+  `rd_mmpa::fragment_mol`, `json_to_mols`, a `MolBundle` read from a pickle,
+  the query molecules of an MCS result, and `get_mol` of the substructure
+  library's cached holders. `deprotect` makes one copy of the molecule where
+  it made three, `canonicalize_stereo_groups` one where it made two, and the
+  MHFP functions that take SMILES none. Results are unchanged.
+- The `similarity_maps` Morgan fingerprint functions keep a probe's
+  fingerprint and its atoms' bits while
+  `get_atomic_weights_for_fingerprint` or `get_atomic_weights_for_model`
+  weighs its atoms, as the RDKit and atom-pair ones do, where they computed
+  both again for every atom. Results are unchanged.
+- `bertz_ct` writes each distinct entry of the distance matrix once when it
+  compares atoms' rows, not every entry of every row. Results are unchanged.
+- `Mol::to_binary` and `ChemicalReaction::to_binary`, with or without
+  property flags, build the messages of their checks only when a check
+  fails and copy the pickle in one call, where they built every message and
+  copied the pickle a byte at a time: a pickle of a ChEMBL molecule takes
+  about a quarter less time. The pickles are unchanged.
+- `ChemicalReaction::run_reactants` and its other forms copy only the
+  reactants that have atom bookmarks, which RDKit clears on the molecules it
+  runs, where they copied every reactant. The caller's molecules stay
+  untouched and the products are unchanged.
+- Drawing with FreeType measures each of RDKit's built-in fonts once per
+  font size, where the check of the font measured it at every drawing; a
+  font file is still measured at each. The drawings are unchanged.
+- The check of mol-block and SD text before RDKit reads it takes a line
+  that is not a V3000 one in one step, where it took it a byte at a time:
+  `mol_from_mol_block` on ChEMBL molecules takes about 3% less time. What it
+  refuses is unchanged.
+
 ## 2026.9.2
 
 ### Fixes

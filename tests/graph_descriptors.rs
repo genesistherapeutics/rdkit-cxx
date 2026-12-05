@@ -413,10 +413,8 @@ fn values_match_python() {
             ],
         ),
         ("C", [Some(0.0); 6]),
-        (
-            "",
-            [Some(0.0), Some(0.0), None, Some(0.0), Some(0.0), Some(0.0)],
-        ),
+        // BalabanJ: Python raised before RDKit 2026.09.3.
+        ("", [Some(0.0); 6]),
         (
             "[Na+].[Cl-]",
             [

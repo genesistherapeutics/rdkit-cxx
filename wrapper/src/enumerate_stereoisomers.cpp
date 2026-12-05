@@ -36,9 +36,10 @@ ES::StereoEnumerationOptions from_data(
   return options;
 }
 
-// The parameters of DGeomHelpers::EmbedMolecule(mol), which embeddable()
-// (EnumerateStereoisomers.cpp) calls: a default EmbedParameters with the
-// overload's default arguments, which leave its checks' fields as they are.
+// The parameters embeddable() (EnumerateStereoisomers.cpp) embeds with, but
+// for the seed, which the embedder's checks do not read: RDKit 2026.09.1
+// calls EmbedMolecule(mol), whose default arguments are these, and 2026.09.3
+// uses a default EmbedParameters with a seed.
 RDKit::DGeomHelpers::EmbedParameters embed_molecule_params() {
   RDKit::DGeomHelpers::EmbedParameters params;
   params.randomSeed = -1;
@@ -62,7 +63,9 @@ StereoEnumerationOptionsData stereo_enumeration_options_default() {
 
 // The constructor finds the potential stereo elements and wedges bonds from
 // the first conformer, if any; it draws no random numbers (the generator is
-// the enumerator's own) and matches no substructures.
+// the enumerator's own). From RDKit 2026.09.3 it matches the ring systems of
+// useRingSystemFilter's patterns (RingSystemFilter.cpp), so with a
+// ControlCHandler (control_c_mutex).
 std::unique_ptr<StereoisomerEnumerator> stereoisomer_enumerator_new(
     const RWMol &mol, const StereoEnumerationOptionsData &data, bool verbose) {
   auto options = from_data(data);
@@ -72,13 +75,13 @@ std::unique_ptr<StereoisomerEnumerator> stereoisomer_enumerator_new(
   check_removals(mol);
   // It perceives the stereochemistry of copies of the molecule.
   check_stereo_relevant_cycles(mol);
+  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
   auto res = std::make_unique<StereoisomerEnumerator>();
   res->enumerator =
       std::make_unique<ES::StereoisomerEnumerator>(mol, options, verbose);
-  // Without stereo elements to flip, next() returns the molecule itself,
-  // and does not embed it.
-  res->embeds =
-      options.tryEmbedding && res->enumerator->getStereoisomerCount() > 1;
+  // RDKit 2026.09.1 does not embed a molecule without stereo elements to
+  // flip, which next() returns as it is; 2026.09.3 embeds it too.
+  res->embeds = options.tryEmbedding;
   if (res->embeds) {
     res->unchecked = std::make_unique<RDKit::ROMol>(mol);
   }
@@ -90,10 +93,10 @@ std::uint64_t stereoisomer_enumerator_get_stereoisomer_count(
   return enumerator.enumerator->getStereoisomerCount();
 }
 
-// With tryEmbedding, next() embeds each isomer, with hydrogens added, as
-// EmbedMolecule(mol): without a seed, so from RDKit's random generator
-// (random_mutex), and with a ControlCHandler (control_c_mutex), taken in
-// U4's order for the whole call. The embedder's checks are made once, on the
+// With tryEmbedding, next() embeds each isomer, with hydrogens added: with a
+// ControlCHandler (control_c_mutex) and, in RDKit 2026.09.1, without a seed,
+// so from RDKit's random generator (random_mutex), taken in U4's order for
+// the whole call. The embedder's checks are made once, on the
 // molecule with hydrogens, whose atoms and fragments every isomer's share.
 // Otherwise next() flips stereo elements, perceives stereo, and writes
 // CXSMILES, none of which shares state with other threads.
@@ -113,13 +116,7 @@ std::unique_ptr<RWMol> stereoisomer_enumerator_next(
     control_c = std::unique_lock<ControlCMutex>(control_c_mutex());
     random = std::unique_lock<std::mutex>(random_mutex());
   }
-  auto isomer = enumerator.enumerator->next();
-  if (!isomer) {
-    return nullptr;
-  }
-  auto res = std::make_unique<RWMol>(*isomer);
-  clear_matrix_caches(*res);
-  return res;
+  return to_rwmol(enumerator.enumerator->next());
 }
 
 }  // namespace rdkit_cxx

@@ -12,7 +12,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -159,18 +158,6 @@ std::unique_ptr<ChemicalReaction> finish(std::unique_ptr<ChemicalReaction> rxn,
   }
   normalize_templates(*rxn);
   return rxn;
-}
-
-std::unique_ptr<RWMol> to_rwmol(std::unique_ptr<RDKit::ROMol> mol) {
-  std::unique_ptr<RWMol> res;
-  if (auto *rw = dynamic_cast<RWMol *>(mol.get())) {
-    mol.release();
-    res.reset(rw);
-  } else {
-    res = std::make_unique<RWMol>(*mol);
-  }
-  clear_matrix_caches(*res);
-  return res;
 }
 
 // Python's runs initialize the reaction first; a reaction that fails
@@ -345,9 +332,11 @@ std::unique_ptr<ChemicalReaction> reaction_from_png(const std::string &data) {
       rxn = std::make_unique<ChemicalReaction>(value);
       check_reaction_monomer_types(*rxn);
     } else if (boost::starts_with(key, RDKit::PNGData::rxnSmilesTag)) {
-      rxn = RP::ReactionFromSmiles(value);
+      rxn = cx_invariants_as_parse_errors(
+          [&] { return RP::ReactionFromSmiles(value); });
     } else if (boost::starts_with(key, RDKit::PNGData::rxnSmartsTag)) {
-      rxn = RP::ReactionFromSmarts(value);
+      rxn = cx_invariants_as_parse_errors(
+          [&] { return RP::ReactionFromSmarts(value); });
     } else if (boost::starts_with(key, RDKit::PNGData::rxnRxnTag)) {
       check_input_text(value);
       check_rxn_block_relevant_cycles(
@@ -600,7 +589,7 @@ void normalize_templates(ChemicalReaction &rxn) {
 }
 
 std::unique_ptr<ProductSets> to_product_sets(
-    const std::vector<MOL_SPTR_VECT> &products) {
+    const std::vector<MOL_SPTR_VECT> &products, bool take) {
   auto res = std::make_unique<ProductSets>();
   for (const auto &set : products) {
     std::vector<std::unique_ptr<RWMol>> mols;
@@ -608,9 +597,13 @@ std::unique_ptr<ProductSets> to_product_sets(
       if (!mol) {
         throw std::logic_error("RDKit returned a null product");
       }
-      auto copy = std::make_unique<RWMol>(*mol);
-      clear_matrix_caches(*copy);
-      mols.push_back(std::move(copy));
+      if (take) {
+        mols.push_back(take_rwmol(mol));
+      } else {
+        auto copy = std::make_unique<RWMol>(*mol);
+        clear_matrix_caches(*copy);
+        mols.push_back(std::move(copy));
+      }
     }
     res->sets.push_back(std::move(mols));
   }
@@ -628,15 +621,6 @@ std::size_t product_sets_set_size(const ProductSets &sets, std::size_t i) {
 std::unique_ptr<RWMol> product_sets_take(ProductSets &sets, std::size_t i,
                                          std::size_t j) {
   return std::move(sets.sets.at(i).at(j));
-}
-
-std::size_t reaction_list_size(const ReactionList &list) {
-  return list.items.size();
-}
-
-std::unique_ptr<ChemicalReaction> reaction_list_take(ReactionList &list,
-                                                     std::size_t i) {
-  return std::move(list.items.at(i));
 }
 
 std::unique_ptr<ChemicalReaction> chemical_reaction_new() {
@@ -674,15 +658,14 @@ std::unique_ptr<ChemicalReaction> chemical_reaction_from_bin_str(
   return rxn;
 }
 
-rust::Vec<std::uint8_t> chemical_reaction_to_binary(const ChemicalReaction &rxn,
-                                                    bool has_flags,
-                                                    unsigned flags) {
+std::unique_ptr<std::string> chemical_reaction_to_binary(
+    const ChemicalReaction &rxn, bool has_flags, unsigned flags) {
   check_picklable_templates(rxn);
   std::string res;
   RDKit::ReactionPickler::pickleReaction(
       rxn, res,
       has_flags ? flags : RDKit::MolPickler::getDefaultPickleProperties());
-  return to_vec(res);
+  return own(std::move(res));
 }
 
 const RDProps &chemical_reaction_as_props(const ChemicalReaction &rxn) {
@@ -770,17 +753,24 @@ rust::Vec<std::uint32_t> chemical_reaction_validate(ChemicalReaction &rxn,
 // reactions, preprocessing, and the fingerprints (which can be pattern
 // fingerprints) match substructures (control_c_lock.h).
 std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
-    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products) {
+    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products,
+    bool copy_reactants) {
   initialize_if_needed(rxn);
   // run_Reactants clears every reactant's atom bookmarks (ReactionRunner.cpp),
-  // though Python passes them as const, so it runs on copies.
-  MOL_SPTR_VECT copies;
-  for (const auto &mol : reactants.mols()) {
-    copies.emplace_back(new RWMol(*mol));
+  // its only write to them, though Python passes them as const, so a
+  // reactant that has bookmarks runs as a copy unless the caller lends the
+  // reactants to be written.
+  MOL_SPTR_VECT mols = reactants.mols();
+  if (copy_reactants) {
+    for (auto &mol : mols) {
+      if (!mol->getAtomBookmarks()->empty()) {
+        mol.reset(new RWMol(*mol));
+      }
+    }
   }
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
-  check_products_relevant_cycles(rxn, copies, max_products, false);
-  return to_product_sets(rxn.runReactants(copies, max_products));
+  check_products_relevant_cycles(rxn, mols, max_products, false);
+  return to_product_sets(rxn.runReactants(mols, max_products), true);
 }
 
 std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
@@ -792,7 +782,7 @@ std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
   ROMOL_SPTR copy(new RWMol(reactant));
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
   check_products_relevant_cycles(rxn, {copy}, 0, false, reaction_idx);
-  return to_product_sets(rxn.runReactant(copy, reaction_idx));
+  return to_product_sets(rxn.runReactant(copy, reaction_idx), true);
 }
 
 bool chemical_reaction_run_reactant_in_place(ChemicalReaction &rxn,
@@ -871,8 +861,10 @@ std::unique_ptr<ChemicalReaction> reaction_from_smarts(
   }
   std::string text(smarts);
   return finish(
-      std::unique_ptr<ChemicalReaction>(
-          RDKit::RxnSmartsToChemicalReaction(text, &replacements, use_smiles)),
+      std::unique_ptr<ChemicalReaction>(cx_invariants_as_parse_errors([&] {
+        return RDKit::RxnSmartsToChemicalReaction(text, &replacements,
+                                                  use_smiles);
+      })),
       text);
 }
 
@@ -992,105 +984,6 @@ bool mrv_block_is_reaction(rust::Str mrv) {
 
 bool mrv_file_is_reaction(rust::Slice<const std::uint8_t> path) {
   return RDKit::v2::MarvinParser::MrvFileIsReaction(to_std(path));
-}
-
-namespace {
-
-bool is_xml_space(char c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
-// The ChemDraw library reads a reaction step's atom maps
-// (ReactionStepAtomMap, ...Manual, ...Auto) as ints until the end of the
-// value, and never reaches it once a token fails to read as one: it appends
-// to the map until memory runs out. Every token must be an int, then, and
-// an entity, which would decode to text this cannot see, is refused too.
-void check_cdxml_atom_maps(const std::string &text) {
-  static const std::string kName = "ReactionStepAtomMap";
-  for (auto at = text.find(kName); at != std::string::npos;
-       at = text.find(kName, at + 1)) {
-    if (at == 0 || !is_xml_space(text[at - 1])) {
-      continue;
-    }
-    auto pos = at + kName.size();
-    for (const char *suffix : {"Manual", "Auto"}) {
-      if (text.compare(pos, std::strlen(suffix), suffix) == 0) {
-        pos += std::strlen(suffix);
-        break;
-      }
-    }
-    while (pos < text.size() && is_xml_space(text[pos])) {
-      ++pos;
-    }
-    if (pos >= text.size() || text[pos] != '=') {
-      continue;
-    }
-    ++pos;
-    while (pos < text.size() && is_xml_space(text[pos])) {
-      ++pos;
-    }
-    if (pos >= text.size() || (text[pos] != '"' && text[pos] != '\'')) {
-      continue;
-    }
-    auto end = text.find(text[pos], pos + 1);
-    if (end == std::string::npos) {
-      continue;
-    }
-    std::istringstream tokens(text.substr(pos + 1, end - pos - 1));
-    std::string token;
-    while (tokens >> token) {
-      auto digits =
-          token.find_first_not_of("+-") == 1 ? token.substr(1) : token;
-      bool ok = token.find('&') == std::string::npos && !digits.empty() &&
-                digits.find_first_not_of("0123456789") == std::string::npos;
-      if (ok) {
-        try {
-          std::size_t used = 0;
-          long long value = std::stoll(token, &used);
-          ok = used == token.size() && value >= INT_MIN && value <= INT_MAX;
-        } catch (const std::exception &) {
-          ok = false;
-        }
-      }
-      if (!ok) {
-        throw RDKit::FileParseException("a reaction step's atom map holds \"" +
-                                        token + "\", which is not an int");
-      }
-    }
-  }
-}
-
-std::unique_ptr<ReactionList> to_reaction_list(
-    std::vector<std::unique_ptr<ChemicalReaction>> rxns) {
-  auto res = std::make_unique<ReactionList>();
-  for (auto &rxn : rxns) {
-    // The CDXML parser shares templates between the reactions it returns;
-    // normalize_templates gives each its own.
-    res->items.push_back(finish(std::move(rxn), "the CDXML"));
-  }
-  return res;
-}
-
-}  // namespace
-
-std::unique_ptr<ReactionList> reactions_from_cdxml_block(rust::Str cdxml,
-                                                         bool sanitize,
-                                                         bool remove_hs) {
-  std::string text(cdxml);
-  check_cdxml_atom_maps(text);
-  check_cdxml_relevant_cycles(text, sanitize, remove_hs);
-  return to_reaction_list(
-      RDKit::CDXMLToChemicalReactions(text, sanitize, remove_hs));
-}
-
-std::unique_ptr<ReactionList> reactions_from_cdxml_file(
-    rust::Slice<const std::uint8_t> path, bool sanitize, bool remove_hs) {
-  // RDKit returns no reactions for a file it cannot open.
-  auto text = read_path(path);
-  check_cdxml_atom_maps(text);
-  check_cdxml_relevant_cycles(text, sanitize, remove_hs);
-  return to_reaction_list(
-      RDKit::CDXMLToChemicalReactions(text, sanitize, remove_hs));
 }
 
 std::unique_ptr<std::string> reaction_to_rxn_block(const ChemicalReaction &rxn,

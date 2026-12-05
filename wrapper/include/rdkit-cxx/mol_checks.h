@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,21 @@ namespace rdkit_cxx {
 
 // Removes every cached matrix from the molecule's properties.
 void clear_matrix_caches(const RDKit::ROMol &mol);
+
+// RDKit returns the molecules it makes as ROMols, and Rust molecules own
+// RWMols (W1). to_rwmol takes over a molecule the caller owns without copying
+// it: an RWMol is kept, and the atoms, bonds, and data of any other class
+// move into a new RWMol (ROMol's move assignment), which holds what a copy
+// would. The result has no cached matrices. Null stays null.
+std::unique_ptr<RDKit::RWMol> to_rwmol(std::unique_ptr<RDKit::ROMol> mol);
+inline std::unique_ptr<RDKit::RWMol> to_rwmol(RDKit::ROMol *mol) {
+  return to_rwmol(std::unique_ptr<RDKit::ROMol>(mol));
+}
+
+// The same for a molecule in a shared_ptr the caller is about to drop. Its
+// contents are taken, leaving it empty, when no one else holds it; a molecule
+// with another owner (a reaction, a catalog, a bundle) is copied.
+std::unique_ptr<RDKit::RWMol> take_rwmol(const RDKit::ROMOL_SPTR &mol);
 
 // Clears the molecule's cached matrices when it is made and again when it is
 // destroyed, so an RDKit call made in its scope neither reads a stale matrix

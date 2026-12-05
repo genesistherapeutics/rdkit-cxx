@@ -340,6 +340,69 @@ fn split_by_pdb() {
     assert_eq!(chains.keys().collect::<Vec<_>>(), vec![""]);
 }
 
+/// A result RDKit has just made becomes the Rust molecule without a copy
+/// (W6): an RWMol as it is (fragments, renumbering), an ROMol by moving its
+/// contents (replacements, residues). Either holds what RDKit put there and
+/// can be edited. The expected values are Python's.
+#[test]
+fn results_taken_from_rdkit_keep_their_data() {
+    use rdkit_cxx::chem::rd_depictor::compute_2d_coords;
+
+    let coords = "(-1.29904,-0.75,;0,0,;1.29904,-0.75,;0,1.5,)";
+    let mut mol = smiles("C[C@H](F)Cl.[Na+] |o1:1|");
+    mol.set_prop("note", "kept");
+    compute_2d_coords(&mut mol).unwrap();
+
+    let frags = get_mol_frags_as_mols(&mol).unwrap();
+    assert_eq!(
+        mol_to_cx_smiles(&frags[0]).unwrap(),
+        format!("C[C@H](F)Cl |{coords},wU:1.0,o1:1|")
+    );
+    assert_eq!(frags[0].get_prop("note").unwrap(), "kept");
+    assert_eq!(mol_to_cx_smiles(&frags[1]).unwrap(), "[Na+] |(0,2.5,)|");
+    assert!(!frags[1].has_prop("note"));
+
+    let renumbered = renumber_atoms(&frags[0], &[3, 2, 1, 0]).unwrap();
+    assert_eq!(
+        mol_to_cx_smiles(&renumbered).unwrap(),
+        format!("C[C@H](F)Cl |{coords},wU:1.0,o1:1|")
+    );
+    assert_eq!(renumbered.get_stereo_groups()[0].get_atoms(), [2]);
+    assert!(!renumbered.has_prop("note"));
+
+    let replaced =
+        replace_substructs(&frags[0], &mol_from_smarts("Cl").unwrap(), &smiles("Br")).unwrap();
+    assert_eq!(replaced.len(), 1);
+    assert_eq!(
+        mol_to_cx_smiles(&replaced[0]).unwrap(),
+        "C[C@H](F)Br |(-1.29904,-0.75,;0,0,;1.29904,-0.75,;0,0,),o1:1|"
+    );
+    assert_eq!(replaced[0].get_prop("note").unwrap(), "kept");
+
+    let mut peptide = mol_from_sequence("AG").unwrap();
+    peptide.set_prop("note", "kept");
+    compute_2d_coords(&mut peptide).unwrap();
+    let mut residues = split_mol_by_pdb_residues(&peptide).unwrap();
+    assert_eq!(
+        mol_to_cx_smiles(&residues["ALA"]).unwrap(),
+        "C[C@H](N)C=O |(-3.78922,-0.330624,;-2.45334,0.351597,;-2.37622,1.84961,;\
+         -1.19458,-0.464198,;-1.2717,-1.96221,),wD:1.0|"
+    );
+    assert_eq!(
+        mol_to_cx_smiles(&residues["GLY"]).unwrap(),
+        "NCC(=O)O |(0.1413,0.218024,;1.40006,-0.597771,;2.73594,0.0844501,;\
+         2.81306,1.58247,;3.9947,-0.731345,)|"
+    );
+    assert!(!residues["ALA"].has_prop("note"));
+    for (residue, rest) in [("ALA", "CCC=O"), ("GLY", "CC(=O)O")] {
+        let mut editable = RWMol::from(residues.remove(residue).unwrap());
+        editable.remove_atom(0).unwrap();
+        assert_eq!(mol_to_smiles(&editable).unwrap(), rest);
+        let indices: Vec<u32> = editable.get_atoms().map(|a| a.get_idx()).collect();
+        assert_eq!(indices, [0, 1, 2, 3]);
+    }
+}
+
 #[test]
 fn split_by_pdb_with_other_monomer_types() {
     // As in Python, only info of type PDBRESIDUE has a residue, even PDB

@@ -49,13 +49,6 @@ struct SmilesWriteParamsData;
 struct SubstructMatchParametersData;
 struct AdjustQueryParametersData;
 
-// Reactions RDKit returns in a list (the CDXML parsers), moved out one at a
-// time.
-class ReactionList {
- public:
-  std::vector<std::unique_ptr<ChemicalReaction>> items;
-};
-
 // Product sets from running a reaction: one list of products per match, each
 // with one product per product template.
 class ProductSets {
@@ -73,17 +66,15 @@ void normalize_templates(ChemicalReaction &rxn);
 void check_reaction_monomer_types(const ChemicalReaction &rxn);
 
 // Copies RDKit's product sets for Rust, clearing their matrix caches (U6).
+// With `take`, for products RDKit has just made and the caller drops, a
+// product nothing else holds is moved out of its shared_ptr, not copied.
 std::unique_ptr<ProductSets> to_product_sets(
-    const std::vector<RDKit::MOL_SPTR_VECT> &products);
+    const std::vector<RDKit::MOL_SPTR_VECT> &products, bool take = false);
 
 std::size_t product_sets_size(const ProductSets &sets);
 std::size_t product_sets_set_size(const ProductSets &sets, std::size_t i);
 std::unique_ptr<RWMol> product_sets_take(ProductSets &sets, std::size_t i,
                                          std::size_t j);
-
-std::size_t reaction_list_size(const ReactionList &list);
-std::unique_ptr<ChemicalReaction> reaction_list_take(ReactionList &list,
-                                                     std::size_t i);
 
 // The ChemicalReaction class. Templates are selected by `kind`: 0 for
 // reactants, 1 for products, 2 for agents.
@@ -92,9 +83,9 @@ std::unique_ptr<ChemicalReaction> chemical_reaction_clone(
     const ChemicalReaction &rxn);
 std::unique_ptr<ChemicalReaction> chemical_reaction_from_bin_str(
     rust::Slice<const std::uint8_t> bin_str);
-rust::Vec<std::uint8_t> chemical_reaction_to_binary(const ChemicalReaction &rxn,
-                                                    bool has_flags,
-                                                    unsigned flags);
+// Pickles as std::strings, as mol_to_binary.
+std::unique_ptr<std::string> chemical_reaction_to_binary(
+    const ChemicalReaction &rxn, bool has_flags, unsigned flags);
 const RDProps &chemical_reaction_as_props(const ChemicalReaction &rxn);
 unsigned chemical_reaction_get_num_templates(const ChemicalReaction &rxn,
                                              std::uint8_t kind);
@@ -115,9 +106,11 @@ bool chemical_reaction_is_initialized(const ChemicalReaction &rxn);
 rust::Vec<std::uint32_t> chemical_reaction_validate(ChemicalReaction &rxn,
                                                     bool silent);
 // The runs initialize the reaction first, as Python's do, and run on copies
-// of the reactants, which RDKit writes.
+// of the reactants, which RDKit writes; without copy_reactants,
+// chemical_reaction_run_reactants runs on the reactants themselves.
 std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
-    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products);
+    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products,
+    bool copy_reactants);
 std::unique_ptr<ProductSets> chemical_reaction_run_reactant(
     ChemicalReaction &rxn, const RWMol &reactant, unsigned reaction_idx);
 bool chemical_reaction_run_reactant_in_place(ChemicalReaction &rxn,
@@ -167,11 +160,6 @@ std::unique_ptr<ChemicalReaction> reaction_from_mrv_file(
     rust::Slice<const std::uint8_t> path, bool sanitize, bool remove_hs);
 bool mrv_block_is_reaction(rust::Str mrv);
 bool mrv_file_is_reaction(rust::Slice<const std::uint8_t> path);
-std::unique_ptr<ReactionList> reactions_from_cdxml_block(rust::Str cdxml,
-                                                         bool sanitize,
-                                                         bool remove_hs);
-std::unique_ptr<ReactionList> reactions_from_cdxml_file(
-    rust::Slice<const std::uint8_t> path, bool sanitize, bool remove_hs);
 std::unique_ptr<std::string> reaction_to_rxn_block(const ChemicalReaction &rxn,
                                                    bool separate_agents,
                                                    bool force_v3000);

@@ -118,8 +118,8 @@ RDKit::RWMOL_SPTR checked_parse(const std::string &molblock,
 }
 
 // As Operations::standardize, which static_casts the ROMol that
-// Normalizer::normalize makes to an RWMol, a type it is not; this copies it
-// into an RWMol instead. The rest is RDKit's, step for step.
+// Normalizer::normalize makes to an RWMol, a type it is not; this moves it
+// into an RWMol instead (to_rwmol). The rest is RDKit's, step for step.
 RDKit::RWMOL_SPTR checked_standardize(RDKit::RWMOL_SPTR mol,
                                       MS::PipelineResult &result,
                                       const MS::PipelineOptions &options) {
@@ -159,8 +159,7 @@ RDKit::RWMOL_SPTR checked_standardize(RDKit::RWMOL_SPTR mol,
       std::istringstream sstr(options.normalizerData);
       normalizer.reset(new MS::Normalizer(sstr, options.normalizerMaxRestarts));
     }
-    std::unique_ptr<RDKit::ROMol> normalized(normalizer->normalize(*mol));
-    mol.reset(new RDKit::RWMol(*normalized));
+    mol = to_rwmol(normalizer->normalize(*mol));
     mol->updatePropertyCache(false);
   } catch (...) {
     result.append(MS::NORMALIZER_STANDARDIZATION_ERROR,

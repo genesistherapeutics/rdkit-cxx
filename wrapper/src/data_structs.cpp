@@ -266,12 +266,8 @@ rust::Vec<std::uint8_t> bit_vect_to_binary(const BitVect &bv) {
 }
 
 void bit_vect_from_base64(BitVect &bv, rust::Str in_d) {
-  // Base64Decode writes past its buffer for some lengths. It skips '=', so
-  // padding makes the buffer long enough without changing the result; it
-  // stops at a NUL, so the padding goes there. (It also reads one
-  // uninitialized table entry, for byte 0xFF, which UTF-8 never has.)
   std::string text(in_d);
-  text = text.substr(0, text.find('\0')) + "====";
+  check_base64(text);
   unsigned int len = 0;
   std::unique_ptr<char[]> decoded(Base64Decode(text.c_str(), &len));
   std::string pkl(decoded.get(), len);

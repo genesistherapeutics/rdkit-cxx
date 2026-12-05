@@ -6,7 +6,9 @@
 //! Mirrors `rdkit.Chem.rdEnumerateStereoisomers`: the stereoisomers of a
 //! molecule, one at a time. Chiral centers and double bonds are enumerated
 //! when they are unassigned (or, with `only_unassigned` off, also when they
-//! are assigned); atropisomers only when they are assigned.
+//! are assigned); atropisomers only when they are assigned. From RDKit
+//! 2026.09.3 the enumerator leaves out isomers whose ring systems cannot
+//! exist in 3D (RDKit's `useRingSystemFilter`, on by default).
 //!
 //! ```no_run
 //! use rdkit_cxx::chem::mol_from_smiles;
@@ -51,8 +53,9 @@ pub struct StereoEnumerationOptions {
     /// The most isomers to make, a random subset when there are more; 0 for
     /// no limit. Mirrors `StereoEnumerationOptions.maxIsomers`.
     pub max_isomers: u64,
-    /// The seed of the enumerator's own random generator; -1 for a random
-    /// seed. Mirrors `StereoEnumerationOptions.randomSeed`.
+    /// The seed of the enumerator's own random generator, and from RDKit
+    /// 2026.09.3 of the embedding; -1 for a random seed. Mirrors
+    /// `StereoEnumerationOptions.randomSeed`.
     pub random_seed: i32,
     /// Whether isomers that fail to embed are logged, to RDKit's info log
     /// (which RDKit leaves disabled); Python's

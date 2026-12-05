@@ -158,3 +158,28 @@ fn enumerations() -> Result<()> {
     assert_eq!(all.len(), 8);
     Ok(())
 }
+
+// A Rust addition: each thread runs reactions it parsed itself, and an
+// enumeration moved to another thread goes on with that thread's.
+#[test]
+fn threads_agree() {
+    let all = |on_this_thread: usize| -> Vec<String> {
+        let mut heterocycles = enumerate_heterocycles(&mol_from_smiles("c1ccccc1").unwrap());
+        let mut smis: Vec<String> = heterocycles
+            .by_ref()
+            .take(on_this_thread)
+            .map(|m| mol_to_smiles(&m.unwrap()).unwrap())
+            .collect();
+        let rest = std::thread::spawn(move || {
+            heterocycles
+                .map(|m| mol_to_smiles(&m.unwrap()).unwrap())
+                .collect::<Vec<_>>()
+        });
+        smis.extend(rest.join().unwrap());
+        smis
+    };
+    let expected = all(8);
+    assert_eq!(expected.len(), 8);
+    assert_eq!(all(0), expected);
+    assert_eq!(all(3), expected);
+}

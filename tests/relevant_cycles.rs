@@ -280,6 +280,30 @@ fn mol_blocks() {
     let chain = mol_to_mol_block(&diamond_chain(40).into()).unwrap();
     let mol = mol_from_mol_block(&chain).unwrap();
     assert_eq!(mol.get_ring_info().num_rings().unwrap(), 40);
+    // Such a block is held back from its bonds on, up to 1 MiB.
+    let end = chain.find("M  END").unwrap();
+    for (line, held) in [((1 << 20) - 100, false), ((1 << 20) + 1, true)] {
+        let block = format!(
+            "{}A    1\n{}\n{}",
+            &chain[..end],
+            "x".repeat(line),
+            &chain[end..]
+        );
+        let path = common::temp_path("held.mol");
+        std::fs::write(&path, &block).unwrap();
+        for result in [mol_from_mol_block(&block), mol_from_mol_file(&path)] {
+            let refused = matches!(
+                &result,
+                Err(Error::Value { message }) if message.contains("held back past")
+            );
+            assert_eq!(
+                refused,
+                held,
+                "{line}: {:?}",
+                result.map(|m| m.get_num_atoms())
+            );
+        }
+    }
 }
 
 /// A V2000 mol block for a ring of `n` diamonds and an iron atom bonded to

@@ -318,12 +318,11 @@ std::vector<ME::MolEnumeratorParams> default_enumerate_ops(
 
 namespace {
 
+// Takes the molecules of a bundle that enumerate returned.
 std::unique_ptr<MolList> to_list(const RDKit::MolBundle &bundle) {
   auto list = std::make_unique<MolList>();
   for (const auto &mol : bundle.getMols()) {
-    auto copy = std::make_unique<RWMol>(*mol);
-    clear_matrix_caches(*copy);
-    list->push(std::move(copy));
+    list->push(take_rwmol(mol));
   }
   return list;
 }

@@ -31,7 +31,7 @@ use crate::chem::draw::rd_mol_draw_2d::{
 use crate::chem::rd_depictor::compute_2d_coords;
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -123,6 +123,10 @@ type FullFingerprint<T> = (T, Vec<Vec<u64>>);
 enum MemoKey {
     Rdk(GetRDKFingerprintParams),
     Ap(ApFingerprintType, GetAPFingerprintParams),
+    Morgan {
+        count: bool,
+        params: GetMorganFingerprintParams,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -542,7 +546,8 @@ pub fn get_atomic_weights_for_fingerprint_generator_use_counts_with_metric(
     for (&bit, entries) in &atoms_per_bit {
         let bit = bit_index(bit)?;
         for entry in entries {
-            for &aid in entry {
+            // A cyclic torsion visits an atom twice in one occurrence.
+            for &aid in entry.iter().collect::<BTreeSet<_>>() {
                 let fp = &mut atom_fps[aid as usize];
                 let val = fp.get_val(bit)?;
                 fp.set_val(bit, val - 1)?;
@@ -1227,24 +1232,69 @@ fn morgan_atom_bits(
     Ok(bits)
 }
 
-/// The fingerprint, and Python's bitmap entry when an atom is left out.
-fn morgan_with_bitmap<T>(
+/// Python's bitmap: each atom's entry, as `morgan_atom_bits` finds one.
+fn morgan_bitmap(mol: &Mol, info: &BTreeMap<u64, Vec<(u32, u32)>>) -> Result<Vec<Vec<u64>>> {
+    let mut bitmap = vec![Vec::new(); mol.get_num_atoms() as usize];
+    for (&bit, envs) in info {
+        for &(at1, rad) in envs {
+            let mut atoms = BTreeSet::new();
+            if rad == 0 {
+                atoms.insert(at1);
+            } else {
+                for idx in find_atom_environment_of_radius_n(mol, rad, at1)? {
+                    let bond = mol.get_bond_with_idx(idx)?;
+                    atoms.extend([bond.get_begin_atom_idx(), bond.get_end_atom_idx()]);
+                }
+            }
+            for atom in atoms {
+                bitmap[atom as usize].push(bit);
+            }
+        }
+    }
+    Ok(bitmap)
+}
+
+/// The fingerprint, and Python's bitmap entry when an atom is left out. The
+/// fingerprint and the whole bitmap are kept as `get_rdk_fingerprint_with_params`
+/// says; `count` tells the two functions' fingerprints apart.
+fn morgan_with_bitmap<T: Clone + 'static>(
     mol: &Mol,
-    atom_id: Option<u32>,
-    get: impl FnOnce(&GetFingerprintParams) -> Result<(T, AdditionalOutput)>,
+    params: &GetMorganFingerprintParams,
+    count: bool,
+    get: impl Fn(&GetFingerprintParams) -> Result<(T, AdditionalOutput)>,
 ) -> Result<(T, Option<Vec<u64>>)> {
-    ignored_atoms(mol, atom_id)?;
-    let mut ao = AdditionalOutput::default();
-    ao.allocate_bit_info_map();
-    let (fp, outputs) = get(&GetFingerprintParams {
-        additional_output: Some(ao),
-        ..Default::default()
-    })?;
-    let Some(atom_id) = atom_id else {
-        return Ok((fp, None));
+    ignored_atoms(mol, params.atom_id)?;
+    let with_outputs = || {
+        let mut ao = AdditionalOutput::default();
+        ao.allocate_bit_info_map();
+        get(&GetFingerprintParams {
+            additional_output: Some(ao),
+            ..Default::default()
+        })
     };
-    let info = outputs.get_bit_info_map().cloned().unwrap_or_default();
-    Ok((fp, Some(morgan_atom_bits(mol, &info, atom_id)?)))
+    let Some(atom_id) = params.atom_id else {
+        return Ok((with_outputs()?.0, None));
+    };
+    let no_info = BTreeMap::new();
+    let key = MemoKey::Morgan {
+        count,
+        params: GetMorganFingerprintParams {
+            atom_id: None,
+            ..params.clone()
+        },
+    };
+    let full = probe_memo(mol, key, || {
+        let (fp, outputs) = with_outputs()?;
+        let info = outputs.get_bit_info_map().unwrap_or(&no_info);
+        Ok((fp, morgan_bitmap(mol, info)?))
+    });
+    if let Some(full) = full {
+        let (fp, bitmap): &FullFingerprint<T> = &full;
+        return Ok((fp.clone(), Some(bitmap[atom_id as usize].clone())));
+    }
+    let (fp, outputs) = with_outputs()?;
+    let info = outputs.get_bit_info_map().unwrap_or(&no_info);
+    Ok((fp, Some(morgan_atom_bits(mol, info, atom_id)?)))
 }
 
 /// The Morgan fingerprint as bits. Mirrors
@@ -1259,14 +1309,14 @@ pub fn get_morgan_fingerprint(mol: &Mol) -> Result<ExplicitBitVect> {
 /// generator, whose bits and bit information are those of the
 /// `rdMolDescriptors.GetMorganFingerprintAsBitVect` Python calls.
 /// `Error::Value` for an atom past the last. Python keeps the fingerprint on
-/// the molecule for later calls (as `get_rdk_fingerprint_with_params`
-/// says); this computes it each time.
+/// the molecule for later calls, and this keeps it, as
+/// `get_rdk_fingerprint_with_params` says.
 pub fn get_morgan_fingerprint_with_params(
     mol: &Mol,
     params: &GetMorganFingerprintParams,
 ) -> Result<ExplicitBitVect> {
     let fpg = params.generator()?;
-    let (fp, bits) = morgan_with_bitmap(mol, params.atom_id, |p| {
+    let (fp, bits) = morgan_with_bitmap(mol, params, false, |p| {
         fpg.get_fingerprint_with_outputs(mol, p)
     })?;
     let Some(bits) = bits else {
@@ -1295,7 +1345,7 @@ pub fn get_morgan_fingerprint_count_with_params(
     params: &GetMorganFingerprintParams,
 ) -> Result<ULongSparseIntVect> {
     let fpg = params.generator()?;
-    let (mut fp, bits) = morgan_with_bitmap(mol, params.atom_id, |p| {
+    let (mut fp, bits) = morgan_with_bitmap(mol, params, true, |p| {
         fpg.get_sparse_count_fingerprint_with_outputs(mol, p)
     })?;
     for bit in bits.unwrap_or_default() {

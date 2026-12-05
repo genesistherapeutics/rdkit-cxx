@@ -882,7 +882,7 @@ fn double_cubic_lattice_volume_radii() {
     let mut dclv = DoubleCubicLatticeVolume::from_radii(&mol, &radii).unwrap();
     assert_close(dclv.get_surface_area(), 373.85661534765137, 1e-9);
     assert_eq!(dclv.get_atom_surface_area(19).unwrap(), 0.0);
-    assert_close(dclv.get_volume(), 546.0604526875268, 1e-9);
+    assert_close(dclv.get_volume(), 546.0622476250206, 1e-9);
     // Empty radii are the van der Waals radii.
     let mut vdw = DoubleCubicLatticeVolume::from_radii(&mol, &[]).unwrap();
     assert_close(vdw.get_surface_area(), 359.1514138560083, 1e-9);

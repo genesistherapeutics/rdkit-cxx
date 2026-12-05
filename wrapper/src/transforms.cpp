@@ -34,23 +34,6 @@ namespace rdkit_cxx {
 
 namespace {
 
-// RDKit returns new ROMols; Rust molecules own RWMols (W1). Null stays null
-// for the functions that return None. None of these calls computes a matrix
-// cache, but the copy drops any the input carried (U6).
-std::unique_ptr<RWMol> to_rwmol(RDKit::ROMol *mol) {
-  std::unique_ptr<RDKit::ROMol> owned(mol);
-  if (!owned) {
-    return nullptr;
-  }
-  auto result = std::make_unique<RWMol>(*owned);
-  clear_matrix_caches(*result);
-  return result;
-}
-
-std::unique_ptr<RWMol> to_rwmol(std::unique_ptr<RDKit::ROMol> mol) {
-  return to_rwmol(mol.release());
-}
-
 std::vector<RDKit::MatchVectType> to_matches(
     rust::Slice<const IndexList> matches) {
   // As seqOfSeqsToMatchVectTypeVect in Code/GraphMol/Wrap/MolOps.cpp.
@@ -189,12 +172,13 @@ std::mutex &brics_mutex() {
 
 // deleteSubstructs, replaceSubstructs, replaceSidechains, replaceCore with a
 // query, and fragmentOnBRICSBonds match substructures (control_c_lock.h).
+// deleteSubstructs touches only its arguments besides, so its lock is shared.
 // These, MurckoDecompose, and the fragmenters remove atoms or bonds from a
 // copy of the molecule, which trusts what check_removals checks.
 std::unique_ptr<RWMol> delete_substructs(const RWMol &mol, const RWMol &query,
                                          bool only_frags, bool use_chirality) {
   check_removals(mol);
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   return to_rwmol(
       RDKit::deleteSubstructs(mol, query, only_frags, use_chirality));
 }
@@ -213,9 +197,7 @@ std::unique_ptr<MolList> replace_substructs(
                                replacement_connection_point, use_chirality);
   auto list = std::make_unique<MolList>();
   for (const auto &result : results) {
-    auto copy = std::make_unique<RWMol>(*result);
-    clear_matrix_caches(*copy);
-    list->push(std::move(copy));
+    list->push(take_rwmol(result));
   }
   return list;
 }
@@ -337,7 +319,7 @@ std::unique_ptr<MolList> parse_mol_query_def_file(
                            name_column, smarts_column);
   auto list = std::make_unique<MolList>();
   for (const auto &[name, mol] : defs) {
-    list->push_named(name, std::make_unique<RWMol>(*mol));
+    list->push_named(name, take_rwmol(mol));
   }
   return list;
 }
@@ -351,7 +333,7 @@ std::unique_ptr<MolList> parse_mol_query_def_text(
                            name_column, smarts_column);
   auto list = std::make_unique<MolList>();
   for (const auto &[name, mol] : defs) {
-    list->push_named(name, std::make_unique<RWMol>(*mol));
+    list->push_named(name, take_rwmol(mol));
   }
   return list;
 }
@@ -396,9 +378,7 @@ std::unique_ptr<MolList> fragment_on_some_bonds(
       return_cuts_per_atom ? &cuts : nullptr);
   auto list = std::make_unique<MolList>();
   for (const auto &frag : frags) {
-    auto copy = std::make_unique<RWMol>(*frag);
-    clear_matrix_caches(*copy);
-    list->push(std::move(copy));
+    list->push(take_rwmol(frag));
   }
   cuts_per_atom.clear();
   for (const auto &cut : cuts) {

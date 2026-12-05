@@ -5,12 +5,13 @@
 
 //! Mirrors `rdkit.Chem.rdDistGeom`: conformers from distance geometry.
 //!
-//! The embedding runs on the calling thread whatever `num_threads` asks for,
-//! and one embedding at a time runs in the process: RDKit's own threads race
-//! on state they share, and every call swaps the process's SIGINT handler
-//! through static variables. Each conformer's random seed depends only on
-//! its index, so a seeded embedding gives the conformers RDKit's threads
-//! would.
+//! One embedding at a time runs in the process, since every call swaps the
+//! process's SIGINT handler. With RDKit 2026.09.3, `embed_multiple_confs`
+//! embeds on `num_threads` of RDKit's threads. With RDKit 2026.09.1, whose
+//! threads race on state they share, it embeds on the calling thread
+//! whatever `num_threads` asks for. Each conformer's random seed depends
+//! only on its index, so a seeded embedding gives the same conformers on
+//! any number of threads.
 
 use std::collections::BTreeMap;
 
@@ -76,8 +77,9 @@ rdkit_enum! {
 pub struct EmbedParameters {
     /// The most attempts per conformer; 0 for ten times the atoms.
     pub max_iterations: u32,
-    /// Accepted for parity: the embedding always runs on the calling thread
-    /// (see the module documentation).
+    /// The threads `embed_multiple_confs` embeds on; 0 for the hardware's.
+    /// With RDKit 2026.09.1 it is accepted for parity only (see the module
+    /// documentation).
     pub num_threads: i32,
     /// Seconds per fragment before giving up; 0 for no limit.
     pub timeout: u32,

@@ -8,9 +8,11 @@
 //! carbon, nitrogen, oxygen, and sulfur, one atom at a time.
 //!
 //! Python parses its reactions once, into the module's `REACTION_CACHE`;
-//! here each enumeration parses its own, since a `ChemicalReaction` cannot be
-//! shared between threads (CONVENTIONS.md S4).
+//! here each thread parses its own once, since a `ChemicalReaction` cannot be
+//! shared between threads (CONVENTIONS.md S4), and
+//! [`get_heterocycle_reactions`] returns new ones.
 
+use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
 use crate::Result;
@@ -320,11 +322,15 @@ pub fn get_heterocycle_reactions() -> Vec<ChemicalReaction> {
     res
 }
 
+thread_local! {
+    /// Mutable, since running a reaction initializes it (S4).
+    static REACTIONS: RefCell<Vec<ChemicalReaction>> = RefCell::new(get_heterocycle_reactions());
+}
+
 /// The heterocycles of a molecule, made as they are asked for. Built by
 /// [`enumerate_heterocycles`].
 /// A Rust addition: the iterator of Python's generator.
 pub struct Heterocycles {
-    reactions: Vec<ChemicalReaction>,
     depth: Option<u32>,
     starting_points: VecDeque<(Mol, u32)>,
     /// The molecule being mutated, its depth, and the next reaction.
@@ -360,30 +366,38 @@ impl Heterocycles {
                 if !self.seen.insert(smiles) {
                     continue;
                 }
-                self.starting_points
-                    .push_back((newmol.clone(), curdepth + 1));
+                // A molecule at the depth is never mutated: the enumeration
+                // ends with the last one above it.
+                if self.depth.is_none_or(|depth| curdepth + 1 < depth) {
+                    self.starting_points
+                        .push_back((newmol.clone(), curdepth + 1));
+                }
                 return Ok(Some(newmol));
             }
-            match &mut self.current {
-                Some((curmol, _, rxn_idx)) if *rxn_idx < self.reactions.len() => {
-                    let rxn = &mut self.reactions[*rxn_idx];
+            if let Some((curmol, _, rxn_idx)) = &mut self.current {
+                // The enumeration's own molecule, which RDKit does not copy.
+                let ran = REACTIONS.with_borrow_mut(|reactions| {
+                    reactions
+                        .get_mut(*rxn_idx)
+                        .map(|rxn| rxn.run_reactants_mut(std::slice::from_mut(curmol)))
+                });
+                if let Some(product_sets) = ran {
                     *rxn_idx += 1;
-                    for products in rxn.run_reactants(std::slice::from_ref(curmol))? {
+                    for products in product_sets? {
                         if let Some(first) = products.into_iter().next() {
                             self.pending.push_back(first);
                         }
                     }
-                }
-                _ => {
-                    let Some((curmol, curdepth)) = self.starting_points.pop_front() else {
-                        return Ok(None);
-                    };
-                    if self.depth.is_some_and(|depth| curdepth >= depth) {
-                        return Ok(None);
-                    }
-                    self.current = Some((curmol, curdepth, 0));
+                    continue;
                 }
             }
+            let Some((curmol, curdepth)) = self.starting_points.pop_front() else {
+                return Ok(None);
+            };
+            if self.depth.is_some_and(|depth| curdepth >= depth) {
+                return Ok(None);
+            }
+            self.current = Some((curmol, curdepth, 0));
         }
     }
 }
@@ -423,7 +437,6 @@ pub fn enumerate_heterocycles(inputmol: &Mol) -> Heterocycles {
 /// `EnumerateHeterocycles.EnumerateHeterocycles(inputmol, depth)`.
 pub fn enumerate_heterocycles_with_depth(inputmol: &Mol, depth: Option<u32>) -> Heterocycles {
     Heterocycles {
-        reactions: get_heterocycle_reactions(),
         depth,
         starting_points: VecDeque::from([(inputmol.clone(), 0)]),
         current: None,

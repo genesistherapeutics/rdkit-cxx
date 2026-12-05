@@ -78,20 +78,12 @@ void check_cuts_relevant_cycles(
   }
 }
 
-std::unique_ptr<RWMol> copy(const RDKit::ROMOL_SPTR &mol) {
-  if (!mol) {
-    return nullptr;
-  }
-  auto result = std::make_unique<RWMol>(*mol);
-  clear_matrix_caches(*result);
-  return result;
-}
-
+// Takes the molecules of the results fragmentMol filled.
 std::unique_ptr<MolList> to_list(const Results &results) {
   auto list = std::make_unique<MolList>();
   for (const auto &[core, side_chains] : results) {
-    list->push(copy(core));
-    list->push(copy(side_chains));
+    list->push(take_rwmol(core));
+    list->push(take_rwmol(side_chains));
   }
   return list;
 }

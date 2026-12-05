@@ -29,6 +29,7 @@
 //! ```
 
 mod formats;
+mod maestro;
 mod mol_blocks;
 mod png;
 mod smiles;
@@ -45,6 +46,7 @@ use crate::ffi::molfiles::ffi;
 use crate::util::path_bytes;
 
 pub use formats::*;
+pub use maestro::*;
 pub use mol_blocks::*;
 pub use png::*;
 pub use smiles::*;

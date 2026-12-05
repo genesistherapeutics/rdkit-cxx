@@ -15,8 +15,13 @@
 //! Python caches a query's fragmentation on the molecule (`_fraggleDecomp`)
 //! and the modified queries' fingerprints in the module
 //! (`modified_query_fps`); the port computes them for each call, with the
-//! same results. Python's `verbose` argument, which prints the matched
-//! atoms, is not ported.
+//! same results, and computes what does not depend on the fragmentation once
+//! for each pair of molecules. Python's `verbose` argument, which prints the
+//! matched atoms, is not ported.
+//!
+//! Python parses the patterns once, when the module loads; each thread here
+//! parses them on first use, since a `Mol` cannot be shared between threads
+//! (CONVENTIONS.md S1).
 
 use std::collections::BTreeSet;
 
@@ -83,6 +88,12 @@ pub fn c_sma1() -> Mol {
 /// `FraggleSim.cSma2`.
 pub fn c_sma2() -> Mol {
     pattern("[#0][r][#0]")
+}
+
+thread_local! {
+    static ACYC: Mol = acyc_smarts();
+    static CYC: Mol = cyc_smarts();
+    static RING_CUTS: [Mol; 2] = [c_sma1(), c_sma2()];
 }
 
 /// A query atom for attachment points, dummies. Mirrors
@@ -219,7 +230,8 @@ pub fn is_valid_ring_cut(mol: &mut Mol) -> Result<bool> {
             ..Default::default()
         },
     )?;
-    Ok(mol.has_substruct_match(&c_sma1())? || mol.has_substruct_match(&c_sma2())?)
+    RING_CUTS
+        .with(|cuts| Ok(mol.has_substruct_match(&cuts[0])? || mol.has_substruct_match(&cuts[1])?))
 }
 
 /// Every Fraggle fragmentation of the molecule, as fragmentation SMILES,
@@ -227,13 +239,13 @@ pub fn is_valid_ring_cut(mol: &mut Mol) -> Result<bool> {
 pub fn generate_fraggle_fragmentation(mol: &Mol) -> Result<Vec<String>> {
     let hac = mol.get_num_atoms();
     let pair = |m: &Vec<u32>| (m[0], m[1]);
-    let acyclic: Vec<(u32, u32)> = mol
-        .get_substruct_matches(&acyc_smarts())?
+    let acyclic: Vec<(u32, u32)> = ACYC
+        .with(|patt| mol.get_substruct_matches(patt))?
         .iter()
         .map(pair)
         .collect();
-    let cyclic: Vec<(u32, u32)> = mol
-        .get_substruct_matches(&cyc_smarts())?
+    let cyclic: Vec<(u32, u32)> = CYC
+        .with(|patt| mol.get_substruct_matches(patt))?
         .iter()
         .map(pair)
         .collect();
@@ -277,20 +289,40 @@ pub fn atom_contrib(subs: &str, mol: &Mol) -> Result<Mol> {
 /// As [`atom_contrib`], with the threshold `tversky_thresh`. Mirrors
 /// `FraggleSim.atomContrib(subs, mol, tverskyThresh)`.
 pub fn atom_contrib_with_tversky_thresh(subs: &str, mol: &Mol, tversky_thresh: f64) -> Result<Mol> {
+    contrib(mol, &atom_fps(mol)?, &subs_fp(subs)?, tversky_thresh)
+}
+
+/// Each atom's own bits of the molecule's fingerprint.
+fn atom_fps(mol: &Mol) -> Result<Vec<ExplicitBitVect>> {
+    let (_, outputs) = rdk_fingerprint_with_outputs(mol, &rdkit_fp_params())?;
+    outputs
+        .atom_bits
+        .iter()
+        .map(|a_bits| {
+            let mut fp = ExplicitBitVect::new(1024);
+            let bits: Vec<u32> = a_bits.iter().map(|&b| b as u32).collect();
+            fp.set_bits_from_list(&bits)?;
+            Ok(fp)
+        })
+        .collect()
+}
+
+fn subs_fp(subs: &str) -> Result<ExplicitBitVect> {
+    rdk_fingerprint_with_params(&mol_from_smiles(subs)?, &rdkit_fp_params())
+}
+
+/// `atom_contrib`, from what stays the same for every substructure
+/// ([`atom_fps`]) and for every molecule ([`subs_fp`]).
+fn contrib(
+    mol: &Mol,
+    atom_fps: &[ExplicitBitVect],
+    subs_fp: &ExplicitBitVect,
+    tversky_thresh: f64,
+) -> Result<Mol> {
     let mut p_mol = mol.clone();
-    let (_, outputs) = rdk_fingerprint_with_outputs(&p_mol, &rdkit_fp_params())?;
-    let a_bits = outputs.atom_bits;
-    let qs_mol = mol_from_smiles(subs)?;
-    let subs_fp = rdk_fingerprint_with_params(&qs_mol, &rdkit_fp_params())?;
     let mut marked = BTreeSet::new();
-    for atom_idx in 0..p_mol.get_num_atoms() {
-        let mut modified_fp = ExplicitBitVect::new(1024);
-        let bits: Vec<u32> = a_bits[atom_idx as usize]
-            .iter()
-            .map(|&b| b as u32)
-            .collect();
-        modified_fp.set_bits_from_list(&bits)?;
-        if tversky_similarity(&subs_fp, &modified_fp, 0.0, 1.0)? < tversky_thresh {
+    for (atom_idx, modified_fp) in (0..).zip(atom_fps) {
+        if tversky_similarity(subs_fp, modified_fp, 0.0, 1.0)? < tversky_thresh {
             marked.insert(atom_idx);
         }
     }
@@ -358,21 +390,48 @@ pub fn compute_fraggle_similarity_for_subs_with_tversky_thresh(
     q_subs: &str,
     tversky_thresh: f64,
 ) -> Result<(f64, f64)> {
-    let params = rdkit_fp_params();
-    let q_fp = rdk_fingerprint_with_params(q_mol, &params)?;
-    let i_fp = rdk_fingerprint_with_params(in_mol, &params)?;
-    let rdkit_sim = tanimoto_similarity(&q_fp, &i_fp)?;
-    let qm_mol = atom_contrib_with_tversky_thresh(q_subs, q_mol, tversky_thresh)?;
-    let qm_mol_fp = rdk_fingerprint_with_params(&qm_mol, &params)?;
-    let rm_mol = atom_contrib_with_tversky_thresh(q_subs, in_mol, tversky_thresh)?;
-    let fraggle_sim = match rdk_fingerprint_with_params(&rm_mol, &params) {
-        Ok(rm_mol_fp) => tanimoto_similarity(&qm_mol_fp, &rm_mol_fp)?.max(rdkit_sim),
-        Err(_) => {
-            eprintln!("Can't generate fp for: {}", mol_to_smiles(&rm_mol)?);
-            0.0
-        }
-    };
-    Ok((rdkit_sim, fraggle_sim))
+    Pair::new(in_mol, q_mol)?.similarity_for_subs(q_subs, tversky_thresh)
+}
+
+/// What the Fraggle similarity of two molecules needs for every
+/// fragmentation of the query.
+struct Pair<'a> {
+    in_mol: &'a Mol,
+    q_mol: &'a Mol,
+    in_atom_fps: Vec<ExplicitBitVect>,
+    q_atom_fps: Vec<ExplicitBitVect>,
+    rdkit_sim: f64,
+}
+
+impl<'a> Pair<'a> {
+    fn new(in_mol: &'a Mol, q_mol: &'a Mol) -> Result<Pair<'a>> {
+        let params = rdkit_fp_params();
+        let q_fp = rdk_fingerprint_with_params(q_mol, &params)?;
+        let i_fp = rdk_fingerprint_with_params(in_mol, &params)?;
+        Ok(Pair {
+            in_mol,
+            q_mol,
+            rdkit_sim: tanimoto_similarity(&q_fp, &i_fp)?,
+            q_atom_fps: atom_fps(q_mol)?,
+            in_atom_fps: atom_fps(in_mol)?,
+        })
+    }
+
+    fn similarity_for_subs(&self, q_subs: &str, tversky_thresh: f64) -> Result<(f64, f64)> {
+        let params = rdkit_fp_params();
+        let subs_fp = subs_fp(q_subs)?;
+        let qm_mol = contrib(self.q_mol, &self.q_atom_fps, &subs_fp, tversky_thresh)?;
+        let qm_mol_fp = rdk_fingerprint_with_params(&qm_mol, &params)?;
+        let rm_mol = contrib(self.in_mol, &self.in_atom_fps, &subs_fp, tversky_thresh)?;
+        let fraggle_sim = match rdk_fingerprint_with_params(&rm_mol, &params) {
+            Ok(rm_mol_fp) => tanimoto_similarity(&qm_mol_fp, &rm_mol_fp)?.max(self.rdkit_sim),
+            Err(_) => {
+                eprintln!("Can't generate fp for: {}", mol_to_smiles(&rm_mol)?);
+                0.0
+            }
+        };
+        Ok((self.rdkit_sim, fraggle_sim))
+    }
 }
 
 /// The Fraggle similarity of two molecules, and the query's fragmentation
@@ -391,17 +450,14 @@ pub fn get_fraggle_similarity_with_tversky_thresh(
     tversky_thresh: f64,
 ) -> Result<(f64, Option<String>)> {
     let frags = generate_fraggle_fragmentation(query_mol)?;
-    let q_smi = mol_to_smiles(query_mol)?;
     let mut result = 0.0;
     let mut best_match = None;
+    if frags.is_empty() {
+        return Ok((result, best_match));
+    }
+    let pair = Pair::new(ref_mol, query_mol)?;
     for frag in frags {
-        let (_, fragsim) = compute_fraggle_similarity_for_subs_with_tversky_thresh(
-            ref_mol,
-            query_mol,
-            &q_smi,
-            &frag,
-            tversky_thresh,
-        )?;
+        let (_, fragsim) = pair.similarity_for_subs(&frag, tversky_thresh)?;
         if fragsim > result {
             result = fragsim;
             best_match = Some(frag);

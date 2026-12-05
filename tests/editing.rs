@@ -129,10 +129,7 @@ fn mutable_views_read_and_write() {
         (0, 1)
     );
     bond.set_bond_type(BondType::Other);
-    assert!(matches!(
-        bond.get_bond_type_as_double(),
-        Err(Error::Runtime { .. })
-    ));
+    assert_eq!(bond.get_bond_type_as_double().unwrap(), 0.0);
 }
 
 #[test]
