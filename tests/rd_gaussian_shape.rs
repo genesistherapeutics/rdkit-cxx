@@ -378,7 +378,7 @@ fn aligns_molecules() {
         (
             StartMode::ALaPubchem,
             OptimMode::ShapePlusColor,
-            (0.4480012787207643, 0.5266480239857415, 0.36935453345578706),
+            (0.578638589448703, 0.4966933422032551, 0.6605838366941507),
         ),
         (
             StartMode::Rotate0,

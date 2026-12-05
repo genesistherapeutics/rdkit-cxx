@@ -6,7 +6,6 @@
 #include "rdkit-cxx/generalized_substruct.h"
 
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <mutex>
 #include <sstream>
@@ -34,6 +33,7 @@
 #include "rdkit-cxx/ffi/substruct.rs.h"
 #include "rdkit-cxx/mol_checks.h"
 #include "rdkit-cxx/mol_enumerator.h"
+#include "rdkit-cxx/pickle_checks.h"
 #include "rdkit-cxx/relevant_cycles.h"
 #include "rdkit-cxx/substruct.h"
 #include "rdkit-cxx/tautomer_query.h"
@@ -50,36 +50,6 @@ template <class... Fs>
 struct overloaded : Fs... {
   using Fs::operator()...;
 };
-
-// RDKit's Base64Decode (DataStructs/base64.cpp) sizes its buffer as three
-// quarters of the text's length, writes a NUL at the buffer's last byte
-// (before the buffer for text under two characters), and writes up to two
-// bytes past the buffer for some unpadded lengths; it reads an uninitialized
-// table entry for byte 0xFF. It counts the text to its first NUL and decodes
-// the characters of the alphabet, skipping the rest.
-void check_base64(const std::string &text) {
-  const std::size_t in_len = std::strlen(text.c_str());
-  std::size_t valid = 0;
-  for (std::size_t i = 0; i < in_len; ++i) {
-    const auto c = static_cast<unsigned char>(text[i]);
-    if (c == 0xFF) {
-      throw ValueErrorException("byte 0xFF in a base64 pickle");
-    }
-    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-        (c >= '0' && c <= '9') || c == '+' || c == '/') {
-      ++valid;
-    }
-  }
-  const std::size_t out_len = 3 * in_len / 4;
-  const std::size_t rest = valid % 4;
-  const std::size_t written =
-      3 * (valid / 4) + (rest == 2 ? 1 : (rest == 3 ? 3 : 0));
-  if (out_len == 0 || written > out_len) {
-    throw ValueErrorException(
-        "a base64 pickle too short for its characters, which RDKit's decoder "
-        "would write past its buffer");
-  }
-}
 
 // RDKit's pt_to_mol (GeneralizedSubstruct/TextIO.cpp) decodes a pickle,
 // checked here as it decodes it, and returns SmilesToMol's or SmartsToMol's

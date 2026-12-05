@@ -884,7 +884,7 @@ overloads_note = "useSVG=True is mols_to_grid_image_use_svg (A4); returnPNG, whi
 
 [[entry]]
 python = "rdkit.Chem.Draw.MolsToImage"
-reason = "pastes MolToImage's PIL images side by side into a new PIL image; Rust has no PIL images, and mols_to_grid_image with every molecule in one row draws them so"
+reason = "pastes MolToImage's PIL images side by side into a new PIL image; Rust has no PIL images, and mols_to_grid_image_with_params with every molecule in one row and draw_options' draw_mols_same_scale off draws each at its own scale, as MolsToImage does"
 
 [[entry]]
 python = "rdkit.Chem.Draw.ReactionToImage"
@@ -7538,11 +7538,11 @@ name_exception = "V3K is one word: reaction_to_v3k_rxn_block"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReactionsFromCDXMLBlock"
-rust = ["rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_block", "rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_block_with_params"]
+reason = "not bound: with ChemDraw support, RDKit reads CDXML through the ChemDraw SDK (External/ChemDraw, about 40,000 lines parsing untrusted XML), as for rdmolfiles.MolsFromCDXML. Mutated copies of RDKit's CDXML test files make it read freed atoms (parseBond, through the page's map of atom ids), overflow signed integers (CDXDocument.cpp, CDXBond.cpp), and append to a list until memory runs out (CurvePoints and three more attributes), and it keeps global state without a lock, so no check of the text covers what it trusts (U1)"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReactionsFromCDXMLFile"
-rust = ["rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_file", "rdkit_cxx::chem::rd_chem_reactions::reactions_from_cdxml_file_with_params"]
+reason = "not bound: with ChemDraw support, RDKit reads CDXML through the ChemDraw SDK (External/ChemDraw, about 40,000 lines parsing untrusted XML), as for rdmolfiles.MolsFromCDXML. Mutated copies of RDKit's CDXML test files make it read freed atoms (parseBond, through the page's map of atom ids), overflow signed integers (CDXDocument.cpp, CDXBond.cpp), and append to a list until memory runs out (CurvePoints and three more attributes), and it keeps global state without a lock, so no check of the text covers what it trusts (U1)"
 
 [[entry]]
 python = "rdkit.Chem.rdChemReactions.ReduceProductToSideChains"
@@ -8483,51 +8483,55 @@ name_exception = "the version stays a suffix: sr_etkdg_v3"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetAtomicCharges"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_atomic_charges"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetHamiltonian"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_hamiltonian"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetOrbitalEnergies"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_orbital_energies"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetOverlapMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_overlap_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetReducedChargeMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_reduced_charge_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.GetReducedOverlapPopulationMatrix"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::get_reduced_overlap_population_matrix"]
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.fermiEnergy"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::fermi_energy"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.numElectrons"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::num_electrons"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.numOrbitals"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::num_orbitals"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.EHTResults.totalEnergy"
-reason = "not bound: only RunMol makes one, and RunMol frees its temporary files' FILEs before reading them (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::EHTResults::total_energy"]
+overloads_note = "read-only in Python, so a getter"
 
 [[entry]]
 python = "rdkit.Chem.rdEHTTools.RunMol"
-reason = "not bound: RDKit's EHTTools::runMol (External/YAeHMOP/EHTTools.cpp) fcloses its two temporary files and then, destroying their Tempfile holders, reads each closed FILE through fileno and fcloses it again whenever that descriptor number is open: a use after free on every call (valgrind reports the reads in Python), and a double free once another thread reuses the descriptor, which no check of the input can prevent (U1)"
+rust = ["rdkit_cxx::chem::rd_eht_tools::run_mol", "rdkit_cxx::chem::rd_eht_tools::run_mol_with_params"]
 
 [[entry]]
 python = "rdkit.Chem.rdEnumerateStereoisomers.StereoEnumerationOptions"
@@ -16499,47 +16503,48 @@ rust = ["rdkit_cxx::chem::rdmolfiles::has_chem_draw_cdx_support"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.SetData"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::set_data", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::set_data_with_params"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__enter__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+reason = "Python's context-manager protocol: the supplier is returned as is"
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__exit__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+reason = "Python's context-manager protocol: __exit__ closes the input, as dropping the supplier does"
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__getitem__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::get"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__init__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::default", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::new", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::new_with_params", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::from_fileobj", "rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::from_fileobj_with_params"]
+rust_generics = ["", "<&str>", "<&str>", "<std::fs::File>", "<std::fs::File>"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__iter__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::mols"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__len__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::len"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.__next__"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMols::next"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.atEnd"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::at_end"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeMolSupplier.reset"
-reason = "not bound: RDKit's MaeMolSupplier trusts maeparser's parse (it dereferences a missing bond-order key's end iterator, subtracts 1 from INT_MIN, and takes back() of an empty token), and maeparser's headers, which a check would need, are not installed"
+rust = ["rdkit_cxx::chem::rdmolfiles::MaeMolSupplier::reset"]
 
 [[entry]]
 python = "rdkit.Chem.rdmolfiles.MaeWriter"

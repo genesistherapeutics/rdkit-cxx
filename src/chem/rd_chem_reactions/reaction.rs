@@ -18,7 +18,7 @@ use crate::Result;
 use crate::chem::Mol;
 use crate::chem::rdchem::props::{prop_getters, prop_setters};
 use crate::chem::rdchem::{PropertyPickleOptions, SubstructMatchParameters};
-use crate::chem::rdmolops::{mol_list_into_vec, with_borrowed_mols_shared};
+use crate::chem::rdmolops::{mol_list_into_vec, with_borrowed_mols, with_borrowed_mols_shared};
 use crate::error::{expect_ok, picklable, to_string};
 use crate::ffi::chem_reactions::ffi;
 use crate::ffi::mol::ffi as mol_ffi;
@@ -433,7 +433,16 @@ impl ChemicalReaction {
         max_products: u32,
     ) -> Result<Vec<Vec<Mol>>> {
         let products = with_borrowed_mols_shared(reactants.iter().map(|mol| ("", mol)), |list| {
-            ffi::chemical_reaction_run_reactants(self.pin_mut(), list, max_products)
+            ffi::chemical_reaction_run_reactants(self.pin_mut(), list, max_products, true)
+        })?;
+        Ok(product_sets_into_vec(products))
+    }
+
+    /// As [`run_reactants`](Self::run_reactants), without copying the
+    /// reactants: RDKit clears their atom bookmarks, as it does Python's.
+    pub(crate) fn run_reactants_mut(&mut self, reactants: &mut [Mol]) -> Result<Vec<Vec<Mol>>> {
+        let products = with_borrowed_mols(reactants.iter_mut().map(|mol| ("", mol)), |list| {
+            ffi::chemical_reaction_run_reactants(self.pin_mut(), list, 1000, false)
         })?;
         Ok(product_sets_into_vec(products))
     }

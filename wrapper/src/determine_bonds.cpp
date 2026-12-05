@@ -5,18 +5,11 @@
 
 #include "rdkit-cxx/determine_bonds.h"
 
-#include <algorithm>
-#include <cctype>
 #include <climits>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
 #include <memory>
 #include <mutex>
-#include <sstream>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -26,24 +19,18 @@
 #include <RDGeneral/RDConfig.h>
 
 #include "rdkit-cxx/control_c_lock.h"
+#include "rdkit-cxx/eht.h"
 #include "rdkit-cxx/errors.h"
+#include "rdkit-cxx/ffi/eht.rs.h"
 #include "rdkit-cxx/mol_checks.h"
 #include "rdkit-cxx/relevant_cycles.h"
-
-#ifdef RDK_BUILD_YAEHMOP_SUPPORT
-extern "C" {
-// YAeHMOP's built-in parameter table (yaehmop/tightbind/eht_parms.h), one
-// line per orbital, ending with "END".
-extern const char *defaultParms[];
-}
-#endif
 
 namespace rdkit_cxx {
 
 namespace {
 
 // RDKit sums formal charges in int (MolOps::getFormalCharge, U9) after
-// setAtomicCharges, or the Hückel option, sets some, each stored in 8 bits;
+// setAtomicCharges, or the Hückel method, sets some, each stored in 8 bits;
 // headroom for every atom's covers them. setAtomicRadicals takes std::abs of
 // `charge`, undefined for INT_MIN.
 void check_charges(const RWMol &mol, std::int32_t charge) {
@@ -101,208 +88,67 @@ class OtherMonomerInfoSetAside {
       d_saved;
 };
 
-#ifdef RDK_BUILD_YAEHMOP_SUPPORT
-
-// The Hückel option runs YAeHMOP (EHTTools::runMol), whose C code exits the
-// process, or reads past its buffers, for input it does not expect. What it
-// reads is checked here first, as fill_atomic_parms (tightbind/fileio.c)
-// and check_for_errors (tightbind/genutil.c) read it.
-
-std::string upper(std::string text) {
-  for (auto &c : text) {
-    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+// RDKit's connectivityHueckel runs EHTTools::runMol, which no check of its
+// input makes safe (eht.cpp): it reads outside the orbital energies for any
+// molecule with one or two electrons or with every orbital full
+// (calc_occupations), H2 among them, and passes its temporary FILEs to
+// fileno after closing them. This is determineConnectivity's Hückel method
+// with run_mol in runMol's place: the first atom takes the charge, the bonds
+// go, and atoms whose reduced overlap population is at least 0.15 are
+// bonded. run_mol throws for what YAeHMOP's routines cannot take, and the
+// molecule then stays as it was.
+void connectivity_hueckel(RWMol &mol, std::int32_t charge) {
+  auto *first = mol.getAtomWithIdx(0);  // RDKit's range error without atoms
+  const int old_charge = first->getFormalCharge();
+  first->setFormalCharge(charge);
+  EHTResultsData results;
+  try {
+    results = run_mol(mol, -1, false);
+  } catch (...) {
+    first->setFormalCharge(old_charge);
+    throw;
   }
-  return text;
-}
-
-// The parameter lines, without comments, as runMol and fill_atomic_parms
-// choose them: from the file $BIND_PARM_FILE names, else from
-// $RDBASE/Data/eht_parms.dat when it opens; from the built-in table when the
-// file does not open. Without either variable, fill_atomic_parms opens a
-// path fixed when YAeHMOP was built, and when that does not open, as
-// conda-forge's does not, it frees its copy of the name twice; that case is
-// refused. The second value says whether the lines end with the table's
-// "END", which YAeHMOP needs after an element's lines when it reads a file.
-std::pair<std::vector<std::string>, bool> eht_parameter_lines() {
-  std::string name;
-  if (const char *bind = std::getenv("BIND_PARM_FILE")) {
-    name = bind;
-  } else if (const char *rdbase = std::getenv("RDBASE")) {
-    std::string candidate = std::string(rdbase) + "/Data/eht_parms.dat";
-    if (std::ifstream(candidate).good()) {
-      name = candidate;
-    }
+  mol.beginBatchEdit();
+  for (auto bond : mol.bonds()) {
+    mol.removeBond(bond->getBeginAtomIdx(), bond->getEndAtomIdx());
   }
-  if (name.empty()) {
-    throw ValueErrorException(
-        "the Hückel method needs RDBASE set to RDKit's share/RDKit directory, "
-        "or BIND_PARM_FILE to an EHT parameter file: without them, YAeHMOP "
-        "frees memory twice when the parameter file it was built with is "
-        "missing");
+  mol.commitBatchEdit();
+  for (auto atom : mol.atoms()) {
+    atom->setNoImplicit(true);
   }
-  std::vector<std::string> lines;
-  if (std::ifstream in(name); in) {
-    std::string line;
-    while (std::getline(in, line)) {
-      // fgets reads up to 2047 characters into a 240-byte buffer.
-      if (line.size() > 238) {
-        throw ValueErrorException(
-            "the EHT parameter file has a line longer than YAeHMOP's "
-            "239-character buffer");
+  const auto &populations = results.reduced_overlap_population_matrix;
+  std::size_t pair = 0;
+  for (unsigned int i = 0; i < mol.getNumAtoms(); ++i) {
+    for (unsigned int j = 0; j <= i; ++j, ++pair) {
+      if (i != j && populations[pair] >= 0.15) {
+        mol.addBond(i, j, RDKit::Bond::SINGLE);
       }
-      // skipcomments skips lines that start, after spaces, with ';' or
-      // end there.
-      auto start = line.find_first_not_of(' ');
-      if (start == std::string::npos || line[start] == ';') {
-        continue;
-      }
-      std::istringstream fields(line);
-      std::string label;
-      if (!(fields >> label)) {
-        continue;
-      }
-      lines.push_back(line);
     }
-    return {lines, false};
-  }
-  for (const char **line = defaultParms; std::strcmp(*line, "END") != 0;
-       ++line) {
-    lines.emplace_back(*line);
-  }
-  return {lines, true};
-}
-
-struct EhtElement {
-  int valence = 0;
-  int orbitals = 0;
-};
-
-// An element's valence electrons and orbitals, from the first run of lines
-// whose label starts as its symbol does (both upper case, compared over two
-// characters, as strncmp(symb, tstring, 2)).
-EhtElement eht_element(const std::vector<std::string> &lines, bool ends,
-                       const std::string &symbol) {
-  auto key = upper(symbol).substr(0, 2);
-  bool found = false;
-  bool has_orbital[4] = {false, false, false, false};
-  int at_number = 0;
-  EhtElement element;
-  for (std::size_t i = 0; i < lines.size(); ++i) {
-    std::istringstream fields(lines[i]);
-    std::string label;
-    fields >> label;
-    // sscanf("%s") reads the label into ten bytes.
-    if (label.size() > 9) {
-      throw ValueErrorException(
-          "the EHT parameters have a label longer than YAeHMOP's buffer");
-    }
-    bool matches = upper(label).substr(0, 2) == key;
-    if (!matches) {
-      if (found) {
-        break;
-      }
-      continue;
-    }
-    found = true;
-    int nzeta = 0;
-    int nquant = 0;
-    std::string ang;
-    double hii = 0.0;
-    double rest[4];
-    if (!(fields >> at_number >> element.valence >> nzeta >> nquant >> ang >>
-          hii >> rest[0] >> rest[1] >> rest[2] >> rest[3]) ||
-        ang.size() != 1) {
-      // sscanf would leave values unset, and reads the orbital into two
-      // bytes.
-      throw ValueErrorException("the EHT parameters for " + symbol +
-                                " are malformed");
-    }
-    auto orbital = std::string("spdf").find(
-        static_cast<char>(std::tolower(static_cast<unsigned char>(ang[0]))));
-    if (orbital != std::string::npos) {
-      has_orbital[orbital] = hii != 0.0 && nquant != 0;
-    }
-    if (i + 1 == lines.size() && !ends) {
-      // At the end of the file, fill_atomic_parms keeps the last label and
-      // reads the same line forever.
-      throw ValueErrorException("the EHT parameter file ends with " + symbol +
-                                "'s parameters, which YAeHMOP reads forever");
-    }
-  }
-  if (!found) {
-    // fill_atomic_parms calls fatal, which exits the process.
-    throw ValueErrorException("YAeHMOP has no parameters for " + symbol);
-  }
-  if (at_number >= 0) {
-    const int sizes[4] = {1, 3, 5, 7};
-    for (int i = 0; i < 4; ++i) {
-      element.orbitals += has_orbital[i] ? sizes[i] : 0;
-    }
-  }
-  return element;
-}
-
-// runMol copies each atom's symbol and reads its parameters; a symbol
-// starting with '*', RDKit's dummy atom, makes fill_atomic_parms read
-// special parameters from its input file, which is null. check_for_errors
-// exits the process unless there are some electrons and at most two per
-// orbital, and YAeHMOP sizes its matrices as int(orbitals * orbitals).
-void check_hueckel(const RWMol &mol, std::int32_t charge) {
-  check_charges(mol, charge);
-  check_matrix_size(mol);
-  if (!mol.getNumAtoms()) {
-    return;  // connectivityHueckel throws on its own.
-  }
-  auto [lines, ends] = eht_parameter_lines();
-  std::int64_t valence = 0;
-  std::int64_t orbitals = 0;
-  // connectivityHueckel sets the first atom's formal charge to `charge`,
-  // which Atom keeps in 8 bits.
-  std::int64_t total_charge = static_cast<std::int8_t>(charge);
-  bool first = true;
-  for (const auto atom : mol.atoms()) {
-    if (atom->getAtomicNum() == 0) {
-      throw ValueErrorException(
-          "YAeHMOP reads a dummy atom's parameters from a null file");
-    }
-    auto element = eht_element(lines, ends, atom->getSymbol());
-    valence += element.valence;
-    orbitals += element.orbitals;
-    if (!first) {
-      total_charge += atom->getFormalCharge();
-    }
-    first = false;
-  }
-  if (orbitals > 46340) {
-    throw ValueErrorException(
-        "YAeHMOP sizes its matrices in int, which overflows above 46340 "
-        "orbitals");
-  }
-  auto electrons = valence - total_charge;
-  if (electrons <= 0 || electrons > 2 * orbitals) {
-    throw ValueErrorException(
-        "YAeHMOP needs at least one electron and at most two per orbital; "
-        "the charge leaves " +
-        std::to_string(electrons) + " for " + std::to_string(orbitals) +
-        " orbitals");
   }
 }
 
-#endif
-
-// What the connectivity step trusts, for the method it uses.
-void check_connectivity(const RWMol &mol, bool use_hueckel, std::int32_t charge,
-                        bool use_vdw) {
+// What the connectivity step trusts, for the method it uses. run_mol checks
+// what the Hückel method reads.
+void check_connectivity(const RWMol &mol, bool use_hueckel, bool use_vdw) {
   if (use_hueckel) {
-#ifdef RDK_BUILD_YAEHMOP_SUPPORT
-    check_hueckel(mol, charge);
-#endif
-    // Without YAeHMOP, RDKit's own ValueError.
-  } else if (use_vdw) {
+    return;
+  }
+  if (use_vdw) {
     // connectivityVdW reads the n * n 3D distance matrix.
     check_matrix_size(mol);
   } else {
     check_proximity_coordinates(mol);
+  }
+}
+
+// As determineConnectivity. Without YAeHMOP, the Hückel method is RDKit's
+// own ValueError.
+void connectivity(RWMol &mol, bool use_hueckel, std::int32_t charge,
+                  double cov_factor, bool use_vdw) {
+  if (use_hueckel && hueckel_enabled()) {
+    connectivity_hueckel(mol, charge);
+  } else {
+    RDKit::determineConnectivity(mol, use_hueckel, charge, cov_factor, use_vdw);
   }
 }
 
@@ -312,11 +158,11 @@ void check_connectivity(const RWMol &mol, bool use_hueckel, std::int32_t charge,
 // what check_removals checks, checked before the first edit.
 void determine_connectivity(RWMol &mol, bool use_hueckel, std::int32_t charge,
                             double cov_factor, bool use_vdw) {
-  check_connectivity(mol, use_hueckel, charge, use_vdw);
+  check_connectivity(mol, use_hueckel, use_vdw);
   check_removals(mol);
   MatrixCacheGuard guard(mol);
   OtherMonomerInfoSetAside set_aside(mol);
-  RDKit::determineConnectivity(mol, use_hueckel, charge, cov_factor, use_vdw);
+  connectivity(mol, use_hueckel, charge, cov_factor, use_vdw);
 }
 
 namespace {
@@ -369,7 +215,7 @@ void determine_bonds(RWMol &mol, bool use_hueckel, std::int32_t charge,
   if (mol.getNumAtoms() <= 1) {
     return;
   }
-  check_connectivity(mol, use_hueckel, charge, use_vdw);
+  check_connectivity(mol, use_hueckel, use_vdw);
   check_removals(mol);
   // The bond orders start from the charge the Hückel option set.
   check_charges(mol, charge);
@@ -378,7 +224,7 @@ void determine_bonds(RWMol &mol, bool use_hueckel, std::int32_t charge,
   OtherMonomerInfoSetAside set_aside(mol);
   // As determineBonds, with the bond orders checked once the connectivity is
   // known.
-  RDKit::determineConnectivity(mol, use_hueckel, charge, cov_factor, use_vdw);
+  connectivity(mol, use_hueckel, charge, cov_factor, use_vdw);
   if (embed_chiral) {
     check_bond_orders(mol, charge, allow_charged_fragments, use_atom_map,
                       max_iterations);

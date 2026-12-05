@@ -168,11 +168,10 @@ pub fn calc_bedroc<S: AsRef<[f64]>>(scores: &[S], col: usize, alpha: f64) -> Res
 /// The enrichment factor at each fraction of the ranked samples. Mirrors
 /// `Scoring.CalcEnrichment`.
 ///
-/// As in Python, a fraction whose cutoff (`ceil(n * fraction)` samples)
-/// reaches the last sample adds no value, and every value is zero when no
-/// sample is active. `Error::Value` for no samples, no fractions, or a
-/// fraction outside 0 to 1, as Python raises; `Error::Index` for a row
-/// without column `col`.
+/// As in Python, each fraction's value is for the first `ceil(n * fraction)`
+/// samples, at least one, and every value is zero when no sample is active.
+/// `Error::Value` for no samples, no fractions, or a fraction outside 0 to
+/// 1, as Python raises; `Error::Index` for a row without column `col`.
 pub fn calc_enrichment<S: AsRef<[f64]>>(
     scores: &[S],
     col: usize,
@@ -185,31 +184,34 @@ pub fn calc_enrichment<S: AsRef<[f64]>>(
     if fractions.is_empty() {
         return Err(value_error("fraction list is empty"));
     }
-    // Python's check passes NaN, for which its `math.ceil` then raises.
-    if fractions.iter().any(|f| !(0.0..=1.0).contains(f)) {
+    if fractions
+        .iter()
+        .any(|f| !f.is_nan() && !(0.0..=1.0).contains(f))
+    {
         return Err(value_error("fractions must be between [0,1]"));
     }
-    let mut num_per_frac: Vec<f64> = fractions
-        .iter()
-        .map(|&f| (num_mol as f64 * f).ceil())
-        .collect();
-    num_per_frac.push(num_mol as f64);
-    // Python pops the front; an index into the cutoffs does the same.
-    let mut next = 0;
     let mut num_actives = 0u64;
-    let mut enrich = Vec::new();
+    let mut num_actives_at = Vec::with_capacity(num_mol);
     for i in 0..num_mol {
-        if i as f64 > num_per_frac[next] - 1.0 && i > 0 {
-            enrich.push(1.0 * num_actives as f64 * num_mol as f64 / i as f64);
-            next += 1;
-        }
         if is_active(scores, i, col)? {
             num_actives += 1;
         }
+        num_actives_at.push(num_actives);
     }
-    Ok(if num_actives > 0 {
-        enrich.into_iter().map(|e| e / num_actives as f64).collect()
-    } else {
-        vec![0.0; fractions.len()]
-    })
+    if num_actives == 0 {
+        return Ok(vec![0.0; fractions.len()]);
+    }
+    fractions
+        .iter()
+        .map(|&f| {
+            // Python's range check passes NaN, for which its `math.ceil`
+            // raises here.
+            if f.is_nan() {
+                return Err(value_error("cannot convert float NaN to integer"));
+            }
+            let num_top = ((num_mol as f64 * f).ceil() as usize).max(1);
+            Ok(1.0 * num_actives_at[num_top - 1] as f64 * num_mol as f64
+                / (num_top as u64 * num_actives) as f64)
+        })
+        .collect()
 }
