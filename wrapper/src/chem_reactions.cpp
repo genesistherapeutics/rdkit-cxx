@@ -770,17 +770,21 @@ rust::Vec<std::uint32_t> chemical_reaction_validate(ChemicalReaction &rxn,
 // reactions, preprocessing, and the fingerprints (which can be pattern
 // fingerprints) match substructures (control_c_lock.h).
 std::unique_ptr<ProductSets> chemical_reaction_run_reactants(
-    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products) {
+    ChemicalReaction &rxn, BorrowedMols &reactants, unsigned max_products,
+    bool copy_reactants) {
   initialize_if_needed(rxn);
   // run_Reactants clears every reactant's atom bookmarks (ReactionRunner.cpp),
-  // though Python passes them as const, so it runs on copies.
-  MOL_SPTR_VECT copies;
-  for (const auto &mol : reactants.mols()) {
-    copies.emplace_back(new RWMol(*mol));
+  // though Python passes them as const, so it runs on copies unless the
+  // caller lends the reactants to be written.
+  MOL_SPTR_VECT mols = reactants.mols();
+  if (copy_reactants) {
+    for (auto &mol : mols) {
+      mol.reset(new RWMol(*mol));
+    }
   }
   std::lock_guard<ControlCMutex> control_c(control_c_mutex());
-  check_products_relevant_cycles(rxn, copies, max_products, false);
-  return to_product_sets(rxn.runReactants(copies, max_products));
+  check_products_relevant_cycles(rxn, mols, max_products, false);
+  return to_product_sets(rxn.runReactants(mols, max_products));
 }
 
 std::unique_ptr<ProductSets> chemical_reaction_run_reactant(

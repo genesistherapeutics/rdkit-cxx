@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -24,6 +25,8 @@
 
 namespace rdkit_cxx {
 
+// Base64 text, before Base64Decode reads it.
+void check_base64(const std::string &text);
 // ExplicitBitVect and SparseBitVect pickles.
 void check_bit_vect_pickle(std::string_view pkl);
 // DiscreteValueVect pickles.

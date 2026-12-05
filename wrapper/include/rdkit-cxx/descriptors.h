@@ -97,6 +97,10 @@ double calc_kappa1(const RWMol &mol);
 double calc_kappa2(const RWMol &mol);
 double calc_kappa3(const RWMol &mol);
 double calc_phi(const RWMol &mol);
+// Whether this RDKit release has calcIpc, which calc_ipc calls with a
+// distance matrix of the molecule's atoms, row by row.
+bool has_calc_ipc();
+double calc_ipc(const RWMol &mol, bool avg, rust::Slice<const double> dist_mat);
 
 rust::Vec<double> get_atom_features(const RWMol &mol, std::uint32_t atomid,
                                     bool addchiral);

@@ -47,6 +47,6 @@ Made from RDKit's source tree with its Python package (RDKit 2026.09.1):
 - `cdk2-syn-clip100.smi`: the molecules (with their hydrogens) and names
   pickled in `rdkit/Chem/Pharm3D/test_data/cdk2-syn-clip100.pkl.gz`, written by
   `Chem.MolToSmiles`; each SMILES reads back to the same SMILES and atom count
-- `calc_mol_descriptors.tsv`: `Descriptors.CalcMolDescriptors` of a set of
-  molecules, one row each, with the `repr` of each value and `None` where a
-  descriptor failed (`tests/descriptors.rs`)
+- `calc_mol_descriptors.tsv`: `Descriptors.CalcMolDescriptors` (RDKit
+  2026.09.3) of a set of molecules, one row each, with the `repr` of each value
+  and `None` where a descriptor failed (`tests/descriptors.rs`)

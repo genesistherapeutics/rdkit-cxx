@@ -531,3 +531,20 @@ fn fns_match_python() {
         }
     }
 }
+
+// A Rust addition: each thread matches patterns it parsed itself.
+#[test]
+fn threads_agree() {
+    for _ in 0..2 {
+        let found = std::thread::spawn(|| {
+            let m = mol_from_smiles("O=CC(=O)O").unwrap();
+            (
+                fragments::fr_c_o(&m).unwrap(),
+                fragments::fr_c_o(&m).unwrap(),
+            )
+        })
+        .join()
+        .unwrap();
+        assert_eq!(found, (2, 2));
+    }
+}

@@ -223,18 +223,24 @@ target_include_directories(rdkitcxx PRIVATE
   include
   third_party
   ${RDKIT_CXX_GENERATED_INCLUDE_DIR}
+)
+# System directories, which the compiler searches after the others, in this
+# order. CMake makes RDKit's one, as its imported targets' include directory,
+# so the two after it must be system directories too, or they would come
+# first and hide an install's own headers.
+target_include_directories(rdkitcxx SYSTEM PRIVATE
   ${RDKit_INCLUDE_DIRS}
   # Declarations RDKit's installed headers need (compat/maeparser), and
-  # names they include that RDKit installs elsewhere
+  # names they include that RDKit 2026.09.1 installs elsewhere
   # (compat/GraphMol/GaussianShape).
   compat
   # RDKit's own copies, from the release found (vendor/<release>), of
-  # headers its packages do not install. conda-forge's librdkit-dev 2026.09
+  # headers its packages do not install. conda-forge's librdkit-dev 2026.09.1
   # installs DistGeomHelpers/BoundsMatrixBuilder.h without the
   # BoundsMatrixBuilderDetails.h it includes; an install that has it finds
-  # its own first, next to the including header. It installs none of
+  # its own first, next to the including header. No package installs
   # ML/InfoTheory's headers (RDKit::InfoTheory's); an install that has them
-  # finds its own first, earlier on the path. Nor does it install
+  # finds its own first, earlier on the path. Nor does 2026.09.1's install
   # GraphMol/SynthonSpaceSearch/SynthonSpaceSearchHelpers.h, which
   # SynthonSpace.h and Synthon.h include. GraphMol/MolDraw2D holds the
   # drawing code's internal headers (DrawText.h, DrawMol.h, and those they

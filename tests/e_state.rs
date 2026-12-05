@@ -150,7 +150,16 @@ fn indices_match_python() {
         0.0,
     ];
     assert_eq!(inds, expected);
-    assert!(max_e_state_index(&mol("")).is_err());
+    // Python raised before RDKit 2026.09.3.
+    let empty = mol("");
+    for index in [
+        max_e_state_index,
+        min_e_state_index,
+        max_abs_e_state_index,
+        min_abs_e_state_index,
+    ] {
+        assert_eq!(index(&empty).unwrap(), 0.0);
+    }
 }
 
 #[test]

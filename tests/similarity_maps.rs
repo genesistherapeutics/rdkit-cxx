@@ -14,6 +14,7 @@ use rdkit_cxx::chem::draw::rd_mol_draw_2d::{DrawColour, MolDraw2DSVG};
 use rdkit_cxx::chem::draw::similarity_maps::*;
 use rdkit_cxx::chem::rd_fingerprint_generator::{
     FingerprintGenerator64, GetMorganGeneratorParams, get_morgan_generator_with_params,
+    get_topological_torsion_generator,
 };
 use rdkit_cxx::chem::{Mol, mol_from_smiles};
 use rdkit_cxx::data_structs::{
@@ -137,6 +138,16 @@ fn atomic_weights_for_fingerprint_generator_match_python() {
     .unwrap();
     let (a, b) = (1.0 / 3.0, -0.6666666666666667);
     assert_close(&weights, &[a, a, a, b, a, a]);
+    // Cyclopropane's one torsion visits its first atom twice, which Python
+    // counts once from RDKit 2026.09.3.
+    let ring = mol_from_smiles("C1CC1").unwrap();
+    let weights = get_atomic_weights_for_fingerprint_generator_use_counts(
+        &ring,
+        &ring,
+        &get_topological_torsion_generator(),
+    )
+    .unwrap();
+    assert_close(&weights, &[1.0, 1.0, 1.0]);
 }
 
 #[test]

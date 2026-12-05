@@ -65,7 +65,7 @@ fn shinglings() {
     let enc = encoder();
     assert_eq!(
         enc.create_shingling_from_smiles("CCO").unwrap(),
-        ["CC", "CCO", "C(C)O", "OC", "OCC"]
+        ["CC", "CCO", "OC", "OCC", "C(C)O"]
     );
     assert_eq!(
         enc.create_shingling_from_mol_with_params(
@@ -77,14 +77,7 @@ fn shinglings() {
         )
         .unwrap(),
         [
-            "C1=CC=CC=C1",
-            "C(=C)C",
-            "C(=C)C",
-            "C(=C)C",
-            "C(=C)C",
-            "C(=C)C",
-            "C(=C)(C)O",
-            "OC"
+            "c1ccccc1", "Oc", "c(c)c", "c(c)c", "c(c)c", "c(c)c", "c(c)c", "c(c)(c)O"
         ]
     );
     assert_eq!(
@@ -97,7 +90,7 @@ fn shinglings() {
             },
         )
         .unwrap(),
-        ["C", "C", "O", "CC", "CCO", "C(C)O", "OC", "OCC"]
+        ["C", "O", "C", "CC", "CCO", "OC", "OCC", "C(C)O"]
     );
 }
 
@@ -160,7 +153,7 @@ fn arguments_that_rdkit_trusts() {
         ));
     }
     assert!(matches!(
-        enc.encode_mol(
+        enc.encode_mol_with_params(
             &mol_from_smiles_with_params(
                 "c1cccc1",
                 &SmilesParserParams {
@@ -168,7 +161,11 @@ fn arguments_that_rdkit_trusts() {
                     ..Default::default()
                 },
             )
-            .unwrap()
+            .unwrap(),
+            &EncodeParams {
+                kekulize: true,
+                ..Default::default()
+            },
         ),
         Err(Error::Kekulize { .. })
     ));
@@ -182,7 +179,7 @@ fn params_defaults() {
             radius: 3,
             rings: true,
             isomeric: false,
-            kekulize: true,
+            kekulize: false,
             min_radius: 1,
         }
     );

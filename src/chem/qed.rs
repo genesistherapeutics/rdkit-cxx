@@ -10,7 +10,8 @@
 //!
 //! Python builds its patterns once, on import; each pattern function here
 //! parses new molecules, since a `Mol` cannot be shared between threads
-//! (CONVENTIONS.md S1).
+//! (CONVENTIONS.md S1). [`properties`] matches patterns each thread parses
+//! once.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +23,6 @@ use crate::chem::rd_mol_descriptors::{
 use crate::chem::{
     Mol, crippen, delete_substructs, get_sssr, mol_from_smarts, mol_surf, remove_hs,
 };
-use crate::py::py_sum;
 
 /// The eight properties QED weighs, or their weights. Python's namedtuple
 /// `QEDproperties`; the derived `Debug` and `Clone` stand in for its
@@ -295,6 +295,12 @@ pub fn structural_alerts() -> Vec<Mol> {
     patterns(&STRUCTURAL_ALERT_SMARTS)
 }
 
+thread_local! {
+    static ACCEPTORS: Vec<Mol> = acceptors();
+    static STRUCTURAL_ALERTS: Vec<Mol> = structural_alerts();
+    static ALIPHATIC_RINGS: Mol = aliphatic_rings();
+}
+
 fn patterns(smarts: &[&str]) -> Vec<Mol> {
     smarts
         .iter()
@@ -429,18 +435,25 @@ pub fn ads(x: f64, ads_parameter: &ADSparameter) -> f64 {
 pub fn properties(mol: &Mol) -> Result<QEDproperties> {
     let mol = remove_hs(mol)?;
     let mut hba = 0;
-    for pattern in acceptors() {
-        if mol.has_substruct_match(&pattern)? {
-            hba += mol.get_substruct_matches(&pattern)?.len();
+    ACCEPTORS.with(|acceptors| -> Result<()> {
+        for pattern in acceptors {
+            if mol.has_substruct_match(pattern)? {
+                hba += mol.get_substruct_matches(pattern)?.len();
+            }
         }
-    }
+        Ok(())
+    })?;
     let mut alerts = 0;
-    for alert in structural_alerts() {
-        if mol.has_substruct_match(&alert)? {
-            alerts += 1;
+    STRUCTURAL_ALERTS.with(|structural_alerts| -> Result<()> {
+        for alert in structural_alerts {
+            if mol.has_substruct_match(alert)? {
+                alerts += 1;
+            }
         }
-    }
-    let mut aromatic = delete_substructs(&mol, &aliphatic_rings())?;
+        Ok(())
+    })?;
+    let mut aromatic =
+        ALIPHATIC_RINGS.with(|aliphatic_rings| delete_substructs(&mol, aliphatic_rings))?;
     Ok(QEDproperties {
         mw: descriptors::calc_mol_wt(&mol, false)?,
         alogp: crippen::mol_log_p(&mol)?,
@@ -493,8 +506,13 @@ pub fn qed_with_params(mol: &Mol, params: &QedParams) -> Result<f64> {
         .zip(ads_parameters_in_order())
         .map(|(&pi, p)| ads(pi, &p))
         .collect();
-    let t = py_sum(w.iter().zip(&d).map(|(wi, di)| wi * di.ln()));
-    Ok((t / py_sum(w)).exp())
+    // RDKit's calcQED, which Python calls from RDKit 2026.09.3, adds in order.
+    let (mut t, mut w_sum) = (0.0, 0.0);
+    for (wi, di) in w.iter().zip(&d) {
+        t += wi * di.ln();
+        w_sum += wi;
+    }
+    Ok((t / w_sum).exp())
 }
 
 /// QED with [`weight_max`]. Mirrors `QED.weights_max`.

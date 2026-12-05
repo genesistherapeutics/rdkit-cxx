@@ -31,7 +31,7 @@ use crate::chem::draw::rd_mol_draw_2d::{
 use crate::chem::rd_depictor::compute_2d_coords;
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -542,7 +542,8 @@ pub fn get_atomic_weights_for_fingerprint_generator_use_counts_with_metric(
     for (&bit, entries) in &atoms_per_bit {
         let bit = bit_index(bit)?;
         for entry in entries {
-            for &aid in entry {
+            // A cyclic torsion visits an atom twice in one occurrence.
+            for &aid in entry.iter().collect::<BTreeSet<_>>() {
                 let fp = &mut atom_fps[aid as usize];
                 let val = fp.get_val(bit)?;
                 fp.set_val(bit, val - 1)?;

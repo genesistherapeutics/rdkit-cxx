@@ -124,10 +124,10 @@ pub fn fingerprint_similarity_with_metric<B: BitVect>(
 /// defaults (A2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FoldToTargetDensityParams {
-    /// The largest fraction of bits on that stops the folding.
+    /// The fraction of bits on at which the folding stops.
     pub density: f64,
-    /// The folding stops before a fold would make the fingerprint this
-    /// short or shorter.
+    /// The folding stops before a fold would make the fingerprint shorter
+    /// than this.
     pub min_length: u32,
 }
 
@@ -140,8 +140,8 @@ impl Default for FoldToTargetDensityParams {
     }
 }
 
-/// The fingerprint folded in half until at most 30% of its bits are on, or
-/// another fold would leave it 64 bits or shorter. Mirrors
+/// The fingerprint folded in half until at least 30% of its bits are on, or
+/// another fold would leave it shorter than 64 bits. Mirrors
 /// `DataStructs.FoldToTargetDensity(fp)`.
 ///
 /// `Error::Value` for an empty fingerprint, as Python raises
@@ -159,8 +159,8 @@ pub fn fold_to_target_density_with_params<B: BitVect + Clone>(
         return Err(zero_division());
     }
     let mut fp = fp.clone();
-    while num_on_bits(&fp) as f64 / num_bits(&fp) as f64 > params.density
-        && num_bits(&fp) / 2 > params.min_length
+    while (num_on_bits(&fp) as f64 / num_bits(&fp) as f64) < params.density
+        && num_bits(&fp) / 2 >= params.min_length
     {
         fp = fold_fingerprint_with_fold_factor(&fp, 2)?;
     }
