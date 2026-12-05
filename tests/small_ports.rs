@@ -292,6 +292,18 @@ fn satis_codes() -> Result<()> {
         ["11"]
     );
     assert_eq!(special_cases().len(), 6);
+    // A Rust addition: each thread matches patterns it parsed itself.
+    for _ in 0..2 {
+        let found = std::thread::spawn(|| {
+            let mol = mol_from_smiles("C(=O)[O-]").unwrap();
+            (satis_types(&mol).unwrap(), satis_types(&mol).unwrap())
+        })
+        .join()
+        .unwrap();
+        let expected = ["0601080897", "0806999997", "0806999997"];
+        assert_eq!(found.0, expected);
+        assert_eq!(found.1, expected);
+    }
     Ok(())
 }
 

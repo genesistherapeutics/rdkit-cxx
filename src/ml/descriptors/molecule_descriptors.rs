@@ -8,7 +8,7 @@
 //! `rdkit.Chem.Descriptors`, for model building.
 
 use crate::chem::Mol;
-use crate::chem::descriptors::{DescriptorFn, lookup};
+use crate::chem::descriptors::{DescriptorFn, SharedScope, lookup};
 
 /// What `calc_descriptors` gives a descriptor that fails, as Python's does.
 const FAILED: f64 = -666.0;
@@ -39,6 +39,7 @@ impl MolecularDescriptorCalculator {
     /// prints the traceback, and 777 for a name `rdkit.Chem.Descriptors`
     /// lacks. Mirrors `MolecularDescriptorCalculator.CalcDescriptors`.
     pub fn calc_descriptors(&self, mol: &Mol) -> Vec<f64> {
+        let _shared = SharedScope::new(mol);
         self.get_descriptor_funcs()
             .into_iter()
             .map(|function| {

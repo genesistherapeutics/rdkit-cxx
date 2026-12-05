@@ -20,7 +20,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(cmake/RDKitCxxVersion.cmake)
+include(cmake/RDKitCxxControlC.cmake)
 
+# Searched for on every configuration: the cache would keep the RDKit of an
+# earlier RDKIT_PREFIX, whose headers would then decide how the wrapper locks
+# (cmake/RDKitCxxControlC.cmake).
+unset(rdkit_DIR CACHE)
 find_package(rdkit CONFIG REQUIRED)
 # vendor/<release> holds the headers below that RDKit does not install, so
 # only a release with a directory there is supported.
@@ -138,6 +143,7 @@ set(RDKIT_CXX_SOURCES
   src/synthon_space_search.cpp
   src/inchi.cpp
   src/trajectory.cpp
+  src/eht.cpp
 )
 
 # RDKit targets the wrappers link, without the RDKit:: prefix (B4).
@@ -206,13 +212,27 @@ set(RDKIT_CXX_RDKIT_TARGETS
   RDInchiLib
 )
 
-# DetermineBonds' Hückel option reads YAeHMOP's parameter table, which
-# RDKit has when it was built with YAeHMOP.
+# rdEHTTools, and DetermineBonds' Hückel option through it, call YAeHMOP's
+# routines; RDKit has them when it was built with YAeHMOP.
 if(TARGET RDKit::EHTLib)
   list(APPEND RDKIT_CXX_RDKIT_TARGETS EHTLib)
 endif()
 
 add_library(rdkitcxx STATIC ${RDKIT_CXX_SOURCES} ${RDKIT_CXX_GENERATED_SOURCES})
+# Whether calls that match substructures may run at once
+# (rdkit-cxx/control_c_lock.h).
+rdkit_cxx_check_control_c()
+if(RDKIT_CXX_CONTROL_C_ATOMIC)
+  target_compile_definitions(rdkitcxx PRIVATE RDKIT_CXX_CONTROL_C_ATOMIC)
+elseif(RDKIT_CXX_CONTROL_C_COUNTED)
+  target_compile_definitions(rdkitcxx PRIVATE RDKIT_CXX_CONTROL_C_COUNTED)
+endif()
+# Before RDKit 2026.09.3 the embedder's own threads race (embedder.cpp). The
+# fixes are in RDKit's library, not its headers, so the release decides.
+if(NOT rdkit_VERSION VERSION_LESS 2026.09.3)
+  set_source_files_properties(src/embedder.cpp PROPERTIES
+    COMPILE_DEFINITIONS RDKIT_CXX_EMBEDDER_THREADS)
+endif()
 # The release the wrapper compiles against, which errors.cpp compares with the
 # one loaded. Only that file needs it, so the others' flags stay the same.
 set_source_files_properties(src/errors.cpp PROPERTIES
@@ -223,18 +243,24 @@ target_include_directories(rdkitcxx PRIVATE
   include
   third_party
   ${RDKIT_CXX_GENERATED_INCLUDE_DIR}
+)
+# System directories, which the compiler searches after the others, in this
+# order. CMake makes RDKit's one, as its imported targets' include directory,
+# so the two after it must be system directories too, or they would come
+# first and hide an install's own headers.
+target_include_directories(rdkitcxx SYSTEM PRIVATE
   ${RDKit_INCLUDE_DIRS}
   # Declarations RDKit's installed headers need (compat/maeparser), and
-  # names they include that RDKit installs elsewhere
+  # names they include that RDKit 2026.09.1 installs elsewhere
   # (compat/GraphMol/GaussianShape).
   compat
   # RDKit's own copies, from the release found (vendor/<release>), of
-  # headers its packages do not install. conda-forge's librdkit-dev 2026.09
+  # headers its packages do not install. conda-forge's librdkit-dev 2026.09.1
   # installs DistGeomHelpers/BoundsMatrixBuilder.h without the
   # BoundsMatrixBuilderDetails.h it includes; an install that has it finds
-  # its own first, next to the including header. It installs none of
+  # its own first, next to the including header. No package installs
   # ML/InfoTheory's headers (RDKit::InfoTheory's); an install that has them
-  # finds its own first, earlier on the path. Nor does it install
+  # finds its own first, earlier on the path. Nor does 2026.09.1's install
   # GraphMol/SynthonSpaceSearch/SynthonSpaceSearchHelpers.h, which
   # SynthonSpace.h and Synthon.h include. GraphMol/MolDraw2D holds the
   # drawing code's internal headers (DrawText.h, DrawMol.h, and those they

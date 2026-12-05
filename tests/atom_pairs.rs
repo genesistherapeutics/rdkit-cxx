@@ -659,6 +659,22 @@ fn sheridan_doctests() {
     assert_eq!(typs, [3, 6, 6, 1, 3]);
     let typs = sheridan::get_bt_fingerprint_with_fpfn(&m, |_, typs| Ok(typs.len())).unwrap();
     assert_eq!(typs, 5);
+
+    // A Rust addition: each thread matches rules it parsed itself.
+    for _ in 0..2 {
+        let found = std::thread::spawn(|| {
+            let m = mol_from_smiles("OCC(=O)O").unwrap();
+            (
+                sheridan::assign_patty_types(&m).unwrap(),
+                sheridan::assign_patty_types(&m).unwrap(),
+            )
+        })
+        .join()
+        .unwrap();
+        let expected = ["POL", "HYD", "OTH", "ANI", "ANI"];
+        assert_eq!(found.0, expected);
+        assert_eq!(found.1, expected);
+    }
 }
 
 #[test]

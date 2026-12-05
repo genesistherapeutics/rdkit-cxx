@@ -15,11 +15,11 @@
 //! in a ring that is not aromatic, else 1), and degree n. SPS is the sum,
 //! and nSPS, the default, divides it by the number of heavy atoms.
 
+use crate::Result;
 use crate::chem::{
     BondStereo, BondType, FindMolChiralCentersParams, HybridizationType, Mol,
     find_mol_chiral_centers_with_params, find_potential_stereo_bonds,
 };
-use crate::{Error, Result};
 
 /// The normalized spacial score (nSPS). Mirrors `SpacialScore.SPS`.
 pub fn sps(mol: &Mol) -> Result<f64> {
@@ -27,9 +27,9 @@ pub fn sps(mol: &Mol) -> Result<f64> {
 }
 
 /// The spacial score, normalized by the number of heavy atoms when
-/// `normalize`; `Error::Value` then for a molecule without heavy atoms,
-/// where Python divides by zero. Python returns the unnormalized score as an
-/// `int`. Mirrors `SpacialScore.SPS(mol, normalize)`.
+/// `normalize`: 0.0 then for a molecule without heavy atoms (Python divided
+/// by zero before RDKit 2026.09.3). Python returns the unnormalized score as
+/// an `int`. Mirrors `SpacialScore.SPS(mol, normalize)`.
 pub fn sps_with_normalize(mol: &Mol, normalize: bool) -> Result<f64> {
     let mut mol = mol.clone();
     find_potential_stereo_bonds(&mut mol)?;
@@ -78,9 +78,7 @@ pub fn sps_with_normalize(mol: &Mol, normalize: bool) -> Result<f64> {
         return Ok(score as f64);
     }
     match mol.get_num_heavy_atoms() {
-        0 => Err(Error::Value {
-            message: "division by zero: the molecule has no heavy atoms".to_owned(),
-        }),
+        0 => Ok(0.0),
         heavy => Ok(score as f64 / f64::from(heavy)),
     }
 }

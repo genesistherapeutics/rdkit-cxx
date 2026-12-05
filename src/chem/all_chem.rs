@@ -358,7 +358,12 @@ pub struct EnumerateLibraryFromReaction<'a> {
     sidechain_sets: &'a [Vec<Mol>],
     /// The next combination, as an index into each set; `None` when done.
     next: Option<Vec<usize>>,
-    pending: std::collections::VecDeque<ProductReactants>,
+    /// The reaction runs on a copy of each sidechain, made when a combination
+    /// first needs it: RDKit clears a reactant's atom bookmarks.
+    copies: Vec<Vec<Option<Mol>>>,
+    /// The combination of the pending products.
+    combination: Vec<usize>,
+    pending: std::collections::VecDeque<Vec<Mol>>,
 }
 
 impl std::fmt::Debug for EnumerateLibraryFromReaction<'_> {
@@ -386,28 +391,17 @@ impl EnumerateLibraryFromReaction<'_> {
     /// The next set of products with its reactants. Mirrors a step of
     /// `AllChem.EnumerateLibraryFromReaction(..., returnReactants=True)`.
     pub fn next_with_reactants(&mut self) -> Option<Result<ProductReactants>> {
-        while self.pending.is_empty() {
-            let combination = self.advance()?;
-            let chains: Vec<Mol> = combination
-                .iter()
-                .zip(self.sidechain_sets)
-                .map(|(&i, set)| set[i].clone())
-                .collect();
-            match self.reaction.run_reactants(&chains) {
-                Ok(prod_sets) => {
-                    self.pending
-                        .extend(prod_sets.into_iter().map(|products| ProductReactants {
-                            products,
-                            reactants: chains.clone(),
-                        }))
-                }
-                Err(e) => {
-                    self.next = None;
-                    return Some(Err(e));
-                }
-            }
-        }
-        self.pending.pop_front().map(Ok)
+        self.next().map(|res| {
+            res.map(|products| ProductReactants {
+                products,
+                reactants: self
+                    .combination
+                    .iter()
+                    .zip(self.sidechain_sets)
+                    .map(|(&i, set)| set[i].clone())
+                    .collect(),
+            })
+        })
     }
 }
 
@@ -416,8 +410,23 @@ impl Iterator for EnumerateLibraryFromReaction<'_> {
     type Item = Result<Vec<Mol>>;
 
     fn next(&mut self) -> Option<Result<Vec<Mol>>> {
-        self.next_with_reactants()
-            .map(|res| res.map(|pr| pr.products))
+        while self.pending.is_empty() {
+            self.combination = self.advance()?;
+            let chains = self
+                .combination
+                .iter()
+                .zip(self.sidechain_sets)
+                .zip(&mut self.copies)
+                .map(|((&i, set), copies)| copies[i].get_or_insert_with(|| set[i].clone()));
+            match self.reaction.run_reactants_mut(chains) {
+                Ok(prod_sets) => self.pending.extend(prod_sets),
+                Err(e) => {
+                    self.next = None;
+                    return Some(Err(e));
+                }
+            }
+        }
+        self.pending.pop_front().map(Ok)
     }
 }
 
@@ -449,6 +458,11 @@ pub fn enumerate_library_from_reaction<'a>(
         reaction,
         sidechain_sets,
         next,
+        copies: sidechain_sets
+            .iter()
+            .map(|set| vec![None; set.len()])
+            .collect(),
+        combination: Vec::new(),
         pending: Default::default(),
     })
 }

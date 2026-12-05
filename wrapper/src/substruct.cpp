@@ -76,13 +76,15 @@ rust::Vec<std::uint32_t> convert_match(const RDKit::MatchVectType &match) {
 
 // As helpHasSubstructMatch, helpGetSubstructMatch, and
 // helpGetSubstructMatches, for a molecule or bundle and a molecule or bundle.
-// Every match constructs a ControlCHandler (control_c_lock.h).
+// Every match constructs a ControlCHandler, and shares nothing else with
+// another thread's match (control_c_lock.h): the lock recursive queries take
+// is their own.
 template <class Target, class Query>
 bool has_match(const Target &target, const Query &query,
                const SubstructMatchParametersData &data) {
   auto params = params_from(data);
   params.maxMatches = 1;
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   return !RDKit::SubstructMatch(target, query, params).empty();
 }
 
@@ -91,7 +93,7 @@ rust::Vec<std::uint32_t> get_match(const Target &target, const Query &query,
                                    const SubstructMatchParametersData &data) {
   auto params = params_from(data);
   params.maxMatches = 1;
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   auto matches = RDKit::SubstructMatch(target, query, params);
   return matches.empty() ? rust::Vec<std::uint32_t>()
                          : convert_match(matches[0]);
@@ -101,7 +103,7 @@ template <class Target, class Query>
 rust::Vec<IndexList> get_matches(const Target &target, const Query &query,
                                  const SubstructMatchParametersData &data) {
   rust::Vec<IndexList> result;
-  std::lock_guard<ControlCMutex> control_c(control_c_mutex());
+  std::shared_lock<ControlCMutex> control_c(control_c_mutex());
   for (const auto &match :
        RDKit::SubstructMatch(target, query, params_from(data))) {
     result.push_back(IndexList{convert_match(match)});

@@ -131,6 +131,28 @@ fn every_descriptor() {
     assert_eq!(versions.iter().filter(|v| *v == "N/A").count(), 85);
 }
 
+// A Rust addition: the vectors calc_descriptors computes once give each
+// descriptor the value its function computes alone, molecule after molecule.
+#[test]
+fn calc_descriptors_shares_vectors() {
+    let list = desc_list();
+    let names: Vec<&str> = list.iter().map(|(name, _)| *name).collect();
+    let calc = MolecularDescriptorCalculator::new(&names);
+    for smiles in ["CC(=O)Nc1ccc(O)cc1", "OC(=O)C1CC1[N+](=O)[O-]"] {
+        let m = mol_from_smiles(smiles).unwrap();
+        let alone: Vec<u64> = list
+            .iter()
+            .map(|(_, function)| function(&m).unwrap().to_bits())
+            .collect();
+        let together: Vec<u64> = calc
+            .calc_descriptors(&m)
+            .into_iter()
+            .map(f64::to_bits)
+            .collect();
+        assert_eq!(together, alone, "{smiles}");
+    }
+}
+
 #[test]
 fn tanimoto_similarity_matches_python() {
     let a = get_erg_fingerprint(&mol_from_smiles("c1ccccc1CCN").unwrap()).unwrap();

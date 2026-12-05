@@ -19,10 +19,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
+use crate::chem::descriptors::shared_vector;
 use crate::chem::rd_mol_descriptors as descriptors;
 use crate::chem::{
     GetDistanceMatrixParams, Mol, get_adjacency_matrix, get_distance_matrix_with_params,
 };
+use crate::error::expect_ok;
+use crate::ffi::descriptors::ffi;
 use crate::ml::info_theory::rd_info_theory::info_entropy;
 use crate::py::{np_sum, py_sum};
 use crate::{Error, Result};
@@ -124,29 +127,45 @@ pub fn ipc(mol: &Mol) -> Result<f64> {
 /// for a `d_mat` that is not one row and column per atom.
 pub fn ipc_with_params(mol: &Mol, params: &IpcParams) -> Result<f64> {
     let n = mol.get_num_atoms() as usize;
-    let computed;
-    let d_mat = match &params.d_mat {
-        Some(d_mat) if !params.force_d_mat => d_mat,
-        _ => {
-            computed = distance_matrix(mol, false)?;
-            &computed
-        }
+    // From RDKit 2026.09.3 Python calls RDKit's calcIpc, which expands the
+    // polynomial from eigenvalues that only it reproduces; 2026.09.1 has no
+    // such function, and its Python computes what follows.
+    if expect_ok(ffi::has_calc_ipc()) {
+        let d_mat = match &params.d_mat {
+            Some(d_mat) if !params.force_d_mat => {
+                check_square(d_mat, n)?;
+                d_mat.concat()
+            }
+            _ => distance_matrix(mol, false)?.concat(),
+        };
+        return Ok(ffi::calc_ipc(mol.as_ffi(), params.avg, &d_mat)?);
+    }
+    let c_poly = match &params.d_mat {
+        Some(d_mat) if !params.force_d_mat => ipc_coefficients(d_mat, n)?,
+        _ => shared_vector(mol, "ipc_coefficients", || {
+            ipc_coefficients(&distance_matrix(mol, false)?, n)
+        })?,
     };
-    check_square(d_mat, n)?;
-    let adj_mat: Vec<Vec<f64>> = d_mat
-        .iter()
-        .map(|row| row.iter().map(|&d| f64::from(u8::from(d == 1.0))).collect())
-        .collect();
-    let c_poly: Vec<f64> = characteristic_polynomial(&adj_mat)
-        .into_iter()
-        .map(f64::abs)
-        .collect();
     let entropy = info_entropy(&c_poly)?;
     if params.avg {
         Ok(entropy)
     } else {
         Ok(c_poly.iter().sum::<f64>() * entropy)
     }
+}
+
+/// The magnitudes of the coefficients of the characteristic polynomial of
+/// the adjacency matrix that `d_mat`'s entries of 1 are.
+fn ipc_coefficients(d_mat: &[Vec<f64>], n: usize) -> Result<Vec<f64>> {
+    check_square(d_mat, n)?;
+    let adj_mat: Vec<Vec<f64>> = d_mat
+        .iter()
+        .map(|row| row.iter().map(|&d| f64::from(u8::from(d == 1.0))).collect())
+        .collect();
+    Ok(characteristic_polynomial(&adj_mat)
+        .into_iter()
+        .map(f64::abs)
+        .collect())
 }
 
 /// Parameters for `avg_ipc_with_params`, with Python's defaults (A2).
@@ -281,8 +300,8 @@ pub struct BalabanJParams {
 }
 
 /// Balaban's J (Chem. Phys. Lett. 89, 399-404 (1982)), from the distance
-/// matrix weighted by bond order. `Error::Value` for a molecule without
-/// atoms, for which Python raises. Mirrors `GraphDescriptors.BalabanJ`.
+/// matrix weighted by bond order. 0.0 for a molecule without atoms (Python
+/// raised before RDKit 2026.09.3). Mirrors `GraphDescriptors.BalabanJ`.
 pub fn balaban_j(mol: &Mol) -> Result<f64> {
     balaban_j_with_params(mol, &BalabanJParams::default())
 }
@@ -291,6 +310,9 @@ pub fn balaban_j(mol: &Mol) -> Result<f64> {
 /// for a `d_mat` that is not one row and column per atom.
 pub fn balaban_j_with_params(mol: &Mol, params: &BalabanJParams) -> Result<f64> {
     let n = mol.get_num_atoms() as usize;
+    if n == 0 {
+        return Ok(0.0);
+    }
     let computed;
     let d_mat = match &params.d_mat {
         Some(d_mat) if !params.force_d_mat => d_mat,
@@ -299,11 +321,6 @@ pub fn balaban_j_with_params(mol: &Mol, params: &BalabanJParams) -> Result<f64> 
             &computed
         }
     };
-    if n == 0 {
-        return Err(Error::Value {
-            message: "BalabanJ needs at least one atom".to_owned(),
-        });
-    }
     check_square(d_mat, n)?;
     let adj_mat = get_adjacency_matrix(mol)?;
     // Python's sum over the matrix adds its rows in order.
@@ -384,7 +401,11 @@ impl<K: Eq + Hash> OrderedCounts<K> {
 /// four decimals, in their first `cutoff` entries, numbered from 1 in the
 /// order they first appear. Python's `_AssignSymmetryClasses`.
 fn assign_symmetry_classes(bd_mat: &[Vec<f64>], num_atoms: usize, cutoff: i32) -> Vec<usize> {
-    let mut keys_seen: HashMap<String, usize> = HashMap::new();
+    // Python's keys are the entries' texts; each distinct entry is written
+    // once.
+    let mut texts: HashMap<String, usize> = HashMap::new();
+    let mut text_of: HashMap<u64, usize> = HashMap::new();
+    let mut keys_seen: HashMap<Vec<usize>, usize> = HashMap::new();
     bd_mat[..num_atoms]
         .iter()
         .map(|row| {
@@ -400,9 +421,14 @@ fn assign_symmetry_classes(bd_mat: &[Vec<f64>], num_atoms: usize, cutoff: i32) -
             } else {
                 i64::from(cutoff).min(len)
             };
-            let key: String = sorted[..end as usize]
+            let key: Vec<usize> = sorted[..end as usize]
                 .iter()
-                .map(|value| format!("{value:.4},"))
+                .map(|value| {
+                    *text_of.entry(value.to_bits()).or_insert_with(|| {
+                        let next = texts.len();
+                        *texts.entry(format!("{value:.4}")).or_insert(next)
+                    })
+                })
                 .collect();
             let next = keys_seen.len();
             *keys_seen.entry(key).or_insert(next) + 1

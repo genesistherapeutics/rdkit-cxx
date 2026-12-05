@@ -12,7 +12,7 @@
 //! ported and each call computes the indices afresh.
 
 use crate::Result;
-use crate::chem::descriptors::atomic_number;
+use crate::chem::descriptors::{atomic_number, shared_vector};
 use crate::chem::{
     GetDistanceMatrixParams, Mol, get_distance_matrix_with_params, get_periodic_table,
 };
@@ -31,6 +31,10 @@ pub fn get_principle_quantum_number(at_num: i32) -> u32 {
 /// electrons, principal quantum number, and degree, plus the perturbations
 /// of the atoms in its fragment. Mirrors `EState.EStateIndices`.
 pub fn e_state_indices(mol: &Mol) -> Result<Vec<f64>> {
+    shared_vector(mol, "e_state_indices", || indices(mol))
+}
+
+fn indices(mol: &Mol) -> Result<Vec<f64>> {
     let tbl = get_periodic_table();
     let n_atoms = mol.get_num_atoms() as usize;
     let mut is = vec![0.0; n_atoms];
@@ -59,23 +63,35 @@ pub fn e_state_indices(mol: &Mol) -> Result<Vec<f64>> {
     Ok(accum.iter().zip(&is).map(|(a, i)| a + i).collect())
 }
 
-/// The largest EState index; `Error::Value` for a molecule without atoms,
-/// as Python raises. Mirrors `EState.MaxEStateIndex`.
+/// The largest EState index; 0.0, as the three below, for a molecule without
+/// atoms (Python raised before RDKit 2026.09.3). Mirrors
+/// `EState.MaxEStateIndex`.
 pub fn max_e_state_index(mol: &Mol) -> Result<f64> {
-    py_max(e_state_indices(mol)?)
+    extreme(mol, py_max, false)
 }
 
 /// The smallest EState index. Mirrors `EState.MinEStateIndex`.
 pub fn min_e_state_index(mol: &Mol) -> Result<f64> {
-    py_min(e_state_indices(mol)?)
+    extreme(mol, py_min, false)
 }
 
 /// The largest absolute EState index. Mirrors `EState.MaxAbsEStateIndex`.
 pub fn max_abs_e_state_index(mol: &Mol) -> Result<f64> {
-    py_max(e_state_indices(mol)?.into_iter().map(f64::abs))
+    extreme(mol, py_max, true)
 }
 
 /// The smallest absolute EState index. Mirrors `EState.MinAbsEStateIndex`.
 pub fn min_abs_e_state_index(mol: &Mol) -> Result<f64> {
-    py_min(e_state_indices(mol)?.into_iter().map(f64::abs))
+    extreme(mol, py_min, true)
+}
+
+fn extreme(mol: &Mol, pick: fn(Vec<f64>) -> Result<f64>, abs: bool) -> Result<f64> {
+    let mut indices = e_state_indices(mol)?;
+    if indices.is_empty() {
+        return Ok(0.0);
+    }
+    if abs {
+        indices.iter_mut().for_each(|index| *index = index.abs());
+    }
+    pick(indices)
 }
