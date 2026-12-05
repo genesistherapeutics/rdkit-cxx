@@ -14,6 +14,7 @@ use rdkit_cxx::chem::draw::rd_mol_draw_2d::{DrawColour, MolDraw2DSVG};
 use rdkit_cxx::chem::draw::similarity_maps::*;
 use rdkit_cxx::chem::rd_fingerprint_generator::{
     FingerprintGenerator64, GetMorganGeneratorParams, get_morgan_generator_with_params,
+    get_topological_torsion_generator,
 };
 use rdkit_cxx::chem::{Mol, mol_from_smiles};
 use rdkit_cxx::data_structs::{
@@ -137,6 +138,16 @@ fn atomic_weights_for_fingerprint_generator_match_python() {
     .unwrap();
     let (a, b) = (1.0 / 3.0, -0.6666666666666667);
     assert_close(&weights, &[a, a, a, b, a, a]);
+    // Cyclopropane's one torsion visits its first atom twice, which Python
+    // counts once from RDKit 2026.09.3.
+    let ring = mol_from_smiles("C1CC1").unwrap();
+    let weights = get_atomic_weights_for_fingerprint_generator_use_counts(
+        &ring,
+        &ring,
+        &get_topological_torsion_generator(),
+    )
+    .unwrap();
+    assert_close(&weights, &[1.0, 1.0, 1.0]);
 }
 
 #[test]
@@ -674,9 +685,9 @@ fn color_maps_are_rounded_as_python_rounds_them() {
 }
 
 /// The fingerprints `fp` gives while the weights of the probe's atoms are
-/// computed (when the RDKit and atom-pair functions take each atom's bits
-/// from the full fingerprint), and its weights, against the fingerprints
-/// it gives outside, and the weights computed from those.
+/// computed (when the RDKit, atom-pair, and Morgan functions take each
+/// atom's bits from the full fingerprint), and its weights, against the
+/// fingerprints it gives outside, and the weights computed from those.
 fn assert_weights_unchanged<F: PartialEq + std::fmt::Debug>(
     ref_mol: &Mol,
     probe_mol: &Mol,
@@ -711,8 +722,9 @@ fn assert_weights_unchanged<F: PartialEq + std::fmt::Debug>(
     assert_eq!(model, expected);
 }
 
-// The RDKit and atom-pair fingerprints keep the probe's full fingerprint
-// while its atoms are weighed; the weights are those computed without.
+// The RDKit, atom-pair, and Morgan fingerprints keep the probe's full
+// fingerprint while its atoms are weighed; the weights are those computed
+// without.
 #[test]
 fn kept_fingerprints_give_the_same_weights() {
     let big = mol_from_smiles(&format!(
@@ -756,6 +768,16 @@ fn kept_fingerprints_give_the_same_weights() {
             ..Default::default()
         },
     ];
+    let morgans = [
+        GetMorganFingerprintParams::default(),
+        GetMorganFingerprintParams {
+            radius: 3,
+            n_bits: 512,
+            use_features: true,
+            use_chirality: true,
+            ..Default::default()
+        },
+    ];
     for (ref_mol, probe_mol) in &mols {
         for params in &aps {
             let with = |i| GetAPFingerprintParams {
@@ -791,6 +813,24 @@ fn kept_fingerprints_give_the_same_weights() {
                 probe_mol,
                 |m: &Mol, i| get_rdk_fingerprint_with_params(m, &with(i)),
                 tanimoto_similarity,
+            );
+        }
+        for params in &morgans {
+            let with = |i| GetMorganFingerprintParams {
+                atom_id: i,
+                ..params.clone()
+            };
+            assert_weights_unchanged(
+                ref_mol,
+                probe_mol,
+                |m: &Mol, i| get_morgan_fingerprint_with_params(m, &with(i)),
+                dice_similarity,
+            );
+            assert_weights_unchanged(
+                ref_mol,
+                probe_mol,
+                |m: &Mol, i| get_morgan_fingerprint_count_with_params(m, &with(i)),
+                dice_similarity_sparse_int_vect,
             );
         }
     }

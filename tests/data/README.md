@@ -7,7 +7,6 @@ entry says otherwise:
   `Code/DataStructs/testData`
 - `boronic1.rxn`: `rdkit/Chem/SimpleEnum/test_data`
 - `reaction1.no_metadata.png`: `Code/GraphMol/ChemReactions/testData`
-- `rxn1.cdxml`: `Code/GraphMol/test_data/CDXML`, with a final newline added
 - `AlexRxn.mrv`: `Code/GraphMol/MarvinParse/test_data`, with a final newline
   added
 - `RiboseFullname.mol`: `Code/GraphMol/FileParsers/test_data/macromols`, with
@@ -34,6 +33,9 @@ entry says otherwise:
 - `EState_VSA.csv`: `rdkit/Chem/EState/test_data`
 - `NCI_200_qed.csv`: `rdkit/Chem/test_data/QED`
 - `first_200.tpsa.csv`: `Data/NCI`
+- `NCI_aids_few.mae`, `bad_ppty.mae`, `benzene.mae`, `props_test.mae`,
+  `stereochem.mae`: `Code/GraphMol/FileParsers/test_data`, with trailing
+  whitespace and the blank lines at the end trimmed
 
 Made from RDKit's source tree with its Python package (RDKit 2026.09.1):
 
@@ -47,6 +49,18 @@ Made from RDKit's source tree with its Python package (RDKit 2026.09.1):
 - `cdk2-syn-clip100.smi`: the molecules (with their hydrogens) and names
   pickled in `rdkit/Chem/Pharm3D/test_data/cdk2-syn-clip100.pkl.gz`, written by
   `Chem.MolToSmiles`; each SMILES reads back to the same SMILES and atom count
-- `calc_mol_descriptors.tsv`: `Descriptors.CalcMolDescriptors` of a set of
-  molecules, one row each, with the `repr` of each value and `None` where a
-  descriptor failed (`tests/descriptors.rs`)
+- `calc_mol_descriptors.tsv`: `Descriptors.CalcMolDescriptors` (RDKit
+  2026.09.3) of a set of molecules, one row each, with the `repr` of each value
+  and `None` where a descriptor failed (`tests/descriptors.rs`)
+- `eht_expected.txt`: molecules and `rdEHTTools.RunMol`'s results (RDKit
+  2026.09.3) for them, with the exit status of the Python process that ran
+  each, written by `eht_expected.py` (`tests/rd_eht_tools.rs`)
+- `mae_expected.txt`: the molecules `MaeMolSupplier` (RDKit 2026.09.3) gives
+  for the Maestro files here, written by `mae_expected.py`
+  (`tests/mae_mol_supplier.rs`)
+
+Written for this crate:
+
+- `residue.mae`: a structure with what RDKit's Maestro files lack: PDB residue
+  columns, a dative and a zero-order bond, a bond listed twice, a dummy atom,
+  and an atom with the atomic number 0, which the reader drops

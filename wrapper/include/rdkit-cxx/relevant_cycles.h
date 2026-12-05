@@ -309,21 +309,6 @@ void check_mol_pickle_versions(std::string_view bytes);
 // The same for the bytes of a stream, read to its end.
 void check_mol_pickle_versions(std::istream &in);
 
-// Throws ValueErrorException if RDKit's CDXML reader (the ChemDraw
-// library's, under CDXMLToChemicalReactions), reading `text` with these
-// parameters, would symmetrize more than INT_MAX relevant cycles of one of
-// its fragments: it gives every fragment a conformer, so
-// detectBondStereochemistry symmetrizes each, sanitized or not, besides
-// sanitization, and it fuses abbreviations with molzip. The fragments are
-// counted on a copy whose bonds are all hydrogen bonds (or, for its dative
-// and hydrogen bonds, dative ones), which RDKit reads without perceiving
-// any rings; the copy's hydrogen bonds are the fragments' graphs. Binary
-// CDX input is refused, as is a document whose fragments have more than
-// MAX_INDEPENDENT_CYCLES independent cycles and bonds to metals that
-// sanitization could make dative.
-void check_cdxml_relevant_cycles(const std::string &text, bool sanitize,
-                                 bool remove_hs);
-
 // Throws ValueErrorException if RDKit's Marvin reader, reading the molecule
 // of `text` with these parameters, would symmetrize more than INT_MAX
 // relevant cycles. It symmetrizes them whenever the molecule has

@@ -27,7 +27,7 @@ those bindings, and computes what Python computes: `rdkit.Chem.QED` is
 Coverage: every name in RDKit 2026.09's Python interface, in its compiled
 modules and its Python modules, has a Rust counterpart or a recorded reason it
 has none ([Parity](#parity)). Of the 4,039 names the compiled modules expose,
-3,467 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
+3,488 are bound. Of the 2,607 its Python modules define, 1,016 are ported; the
 rest are Python-ecosystem glue (pandas, Jupyter, PyMOL, Windows COM), legacy
 code whose replacement is bound (the sping canvases, the Python MCS search),
 command-line plumbing, Python protocol hooks, or deprecated.
@@ -42,7 +42,9 @@ the limits that remain are under [Known limitations](#known-limitations).
 
 Each crate version supports one RDKit release series (2026.9.x supports RDKit
 2026.09), and within it the releases it has checked: 2026.9.0 supports RDKit
-2026.09.1. The wrapper compiles against copies of a few headers RDKit does not
+2026.09.1, and 2026.9.3 adds 2026.09.3. The newest of them is the one the
+crate is tested with, and the one whose Python its ports and defaults follow.
+The wrapper compiles against copies of a few headers RDKit does not
 install, whose layouts can change between patch releases, so the build refuses
 any other release ([`wrapper/vendor/`](wrapper/vendor/README.md)), and a
 program built against one stops when it loads with another, as after an update
@@ -57,7 +59,7 @@ Install RDKit's development packages from conda-forge and activate the
 environment before building:
 
 ```sh
-mamba create -n rdkit-cxx -c conda-forge "librdkit-dev 2026.09.1" libboost-devel cxx-compiler "cmake>=3.22"
+mamba create -n rdkit-cxx -c conda-forge "librdkit-dev 2026.09.3" libboost-devel cxx-compiler "cmake>=3.22"
 conda activate rdkit-cxx
 ```
 
@@ -80,7 +82,7 @@ their own:
 
 | RDKit release | Crate requirement | Branch |
 | --- | --- | --- |
-| 2026.09.1 | `~2026.9` | `main` |
+| 2026.09.3 | `~2026.9` | `main` |
 | 2026.03.6 | `~2026.3` | `rdkit-2026.03` |
 | 2025.09.6 | `~2025.9` | `rdkit-2025.09` |
 | 2025.03.6 | `~2025.3` | `rdkit-2025.03` |
@@ -254,10 +256,19 @@ file's line count.
   environment variables, so their setters are `unsafe fn`s with
   `std::env::set_var`'s contract (U5).
 - **Unbound names:** some RDKit functions can't be made safe from outside,
-  such as a parser that corrupts memory on malformed input, or code that
-  reads files after closing them. These are left unbound. Their entries in
-  `inventory/manifest.toml` give the reason, and the crash it was confirmed
-  by in the Python build.
+  such as a parser that corrupts memory on malformed input. These are left
+  unbound. Their entries in `inventory/manifest.toml` give the reason, and
+  the crash it was confirmed by in the Python build.
+- **Steps the crate does itself:** where the unsafe step can be replaced, it
+  is. RDKit's extended Hückel `runMol` reads files it has closed, and the
+  YAeHMOP driver it calls reads outside its buffers, so
+  `rd_eht_tools::run_mol` calls YAeHMOP's matrix and population routines
+  itself and does the driver's steps between them with every index checked,
+  and the Hückel option of `rd_determine_bonds` bonds atoms by its
+  populations.
+  maeparser, which RDKit reads Maestro files with, reads past its buffer on
+  malformed text, and RDKit's `MaeMolSupplier` trusts what it returns, so
+  `rdmolfiles::MaeMolSupplier` is a Rust port of both.
 
 ### Threads and RDKit's global state
 
@@ -346,11 +357,11 @@ Other limits:
   bonds, or with normalizations that change rings, and with normalizations
   that bond atoms anew for any molecule; the tautomer hashes for such a
   molecule with zero-order, dative or hydrogen bonds; query SLN with more
-  than 31 ring closures, counted once its macros are expanded; InChI, SCSR
-  mol blocks, and CDXML read with sanitization whose structures have bonds
-  to metals; SCSR mol blocks with dative bonds, or with query bonds and a
-  coordinate-bond SGroup; binary CDX; and a streamed record held back for
-  its count past 1 MiB.
+  than 31 ring closures, counted once its macros are expanded; InChI and
+  SCSR mol blocks read with sanitization whose structures have bonds to
+  metals; SCSR mol blocks with dative bonds, or with query bonds and a
+  coordinate-bond SGroup; and a streamed record held back for its count
+  past 1 MiB.
 
 - Substructure matching runs one call at a time across the process, since
   every match swaps RDKit's `SIGINT` handler through static variables
@@ -375,6 +386,22 @@ Other limits:
 - Checks refuse some input Python accepts where RDKit would read it
   unsafely, such as substance-group parent chains that span molecules, or
   InChI options outside structure perception.
+- `rd_eht_tools::run_mol` returns `Error::Value` where Python's `RunMol`
+  exits the process, crashes, or returns numbers without meaning: for
+  elements whose YAeHMOP parameters have no s orbital or an orbital with a
+  zero exponent (35 of the 103 in its table), a charge that leaves no
+  electrons or more than two per orbital, and an overlap matrix that is not
+  positive definite. It reads YAeHMOP's built-in parameters, not the file
+  `BIND_PARM_FILE` names. The Hückel option of `rd_determine_bonds` uses it,
+  so it has the same limits.
+- `rdmolfiles::MaeMolSupplier` is this crate's reader, not maeparser: it
+  reads the whole input into memory, `len` is `Error::Runtime` for text that
+  cannot be parsed (Python's does not return), `get` is `Error::Runtime` for
+  a structure that cannot be built (Python gives `None`), and it refuses,
+  with `Error::Runtime`, what RDKit reads unsafely: an unknown bond order or
+  atomic number, an integer that does not fit, and a chirality label that is
+  cut short or names a neighbor twice. A coordinate can differ from Python's
+  in its last digit, as maeparser does not round to the nearest double.
 - Windows is not supported yet.
 
 ## Parity

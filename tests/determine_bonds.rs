@@ -253,24 +253,109 @@ fn bonds_from_coordinates() {
     determine_bonds(&mut Mol::default()).unwrap();
 }
 
-/// Lines of YAeHMOP's built-in parameters for H, C, and O, then N's.
-const EHT_PARAMETERS: &str = "\
-;EHParameters for the tests
-H        1      1      1     1     s  -13.600   1.3000   0.0000   1.0000   0.0000
-C        6      4      1     2     s  -21.400   1.6250   0.0000   1.0000   0.0000
-C        6      4      1     2     p  -11.400   1.6250   0.0000   1.0000   0.0000
-O        8      6      1     2     s  -32.300   2.2750   0.0000   1.0000   0.0000
-O        8      6      1     2     p  -14.800   2.2750   0.0000   1.0000   0.0000
-N        7      5      1     2     s  -26.000   1.9500   0.0000   1.0000   0.0000
-N        7      5      1     2     p  -13.400   1.9500   0.0000   1.0000   0.0000
-";
-
 fn hueckel_params(charge: i32) -> DetermineConnectivityParams {
     DetermineConnectivityParams {
         use_hueckel: true,
         charge,
         ..Default::default()
     }
+}
+
+// Atoms without bonds, and what Python's rdDetermineBonds (RDKit 2026.09.3)
+// leaves of them with useHueckel: "raises" where it raises, and "fail"
+// where its process exits or crashes; written by
+// tests/data/hueckel_expected.py.
+const HUECKEL_EXPECTED: &str = include_str!("data/hueckel_expected.txt");
+
+/// A molecule of the atoms in "atomic number,x,y,z;...".
+fn hueckel_atoms(text: &str) -> Mol {
+    let mut mol = RWMol::default();
+    let mut positions = Vec::new();
+    for atom in text.split(';') {
+        let fields: Vec<&str> = atom.split(',').collect();
+        mol.add_atom(&Atom::from_num(fields[0].parse().unwrap()));
+        let [x, y, z] = [fields[1], fields[2], fields[3]].map(|v| v.parse().unwrap());
+        positions.push(Point3D::new(x, y, z));
+    }
+    let mut conf = Conformer::new(positions.len() as u32);
+    conf.set_positions(&positions).unwrap();
+    mol.add_conformer(&conf).unwrap();
+    mol.into()
+}
+
+/// The bonds as "begin-end:order", the formal charges, and the radical
+/// electrons, as hueckel_expected.py writes them.
+fn hueckel_state(mol: &Mol) -> String {
+    let bonds: Vec<String> = mol
+        .get_bonds()
+        .map(|b| {
+            let order = b.get_bond_type_as_double().unwrap();
+            format!(
+                "{}-{}:{order:?}",
+                b.get_begin_atom_idx(),
+                b.get_end_atom_idx()
+            )
+        })
+        .collect();
+    let charges: Vec<String> = mol
+        .get_atoms()
+        .map(|a| a.get_formal_charge().to_string())
+        .collect();
+    let radicals: Vec<String> = mol
+        .get_atoms()
+        .map(|a| a.get_num_radical_electrons().to_string())
+        .collect();
+    format!(
+        "{}/{}/{}",
+        bonds.join(" "),
+        charges.join(" "),
+        radicals.join(" ")
+    )
+}
+
+#[test]
+fn hueckel_matches_python() {
+    if !hueckel_enabled() {
+        return;
+    }
+    let check =
+        |name: &str, atoms: &str, result: rdkit_cxx::Result<()>, mol: &Mol, expected: &str| {
+            match expected {
+                // Where Python's process exits or crashes, the molecule stays
+                // as it was.
+                "fail" => {
+                    assert!(value(result), "{name}");
+                    assert_eq!(
+                        hueckel_state(mol),
+                        hueckel_state(&hueckel_atoms(atoms)),
+                        "{name}"
+                    );
+                }
+                "raises" => assert!(value(result), "{name}"),
+                _ => {
+                    result.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+                    assert_eq!(hueckel_state(mol), expected, "{name}");
+                }
+            }
+        };
+    let mut cases = 0;
+    for line in HUECKEL_EXPECTED.lines() {
+        let fields: Vec<&str> = line.split('|').collect();
+        let (name, charge) = (fields[0], fields[1].parse().unwrap());
+        let mut mol = hueckel_atoms(fields[2]);
+        let result = determine_connectivity_with_params(&mut mol, &hueckel_params(charge));
+        check(name, fields[2], result, &mol, fields[3]);
+        let mut mol = hueckel_atoms(fields[2]);
+        let params = DetermineBondsParams {
+            use_hueckel: true,
+            charge,
+            ..Default::default()
+        };
+        let result = determine_bonds_with_params(&mut mol, &params);
+        check(name, fields[2], result, &mol, fields[4]);
+        cases += 1;
+    }
+    assert_eq!(cases, 29);
 }
 
 #[test]
@@ -282,78 +367,12 @@ fn hueckel() {
         )));
         return;
     }
-    // Without RDBASE or BIND_PARM_FILE, YAeHMOP reads the parameter file it
-    // was built with, and frees memory twice when that is missing, as
-    // conda-forge's is: the process aborts.
-    if std::env::var_os("RDBASE").is_none() && std::env::var_os("BIND_PARM_FILE").is_none() {
-        assert!(value(determine_connectivity_with_params(
-            &mut ethanol(),
-            &hueckel_params(0)
-        )));
-    }
-    // The rest run in a child process, which has the variables set.
-    let good = common::temp_path("eht_parms.dat");
-    std::fs::write(&good, EHT_PARAMETERS).unwrap();
-    let long = common::temp_path("eht_parms_long.dat");
-    std::fs::write(&long, format!(";{}\n{EHT_PARAMETERS}", "x".repeat(300))).unwrap();
-    for (mode, file) in [
-        ("file", good.as_path()),
-        ("long", long.as_path()),
-        (
-            "missing",
-            std::path::Path::new("/nonexistent/eht_parms.dat"),
-        ),
-    ] {
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["hueckel_child", "--exact", "--ignored", "--test-threads=1"])
-            .env("RDKIT_CXX_EHT_TEST", mode)
-            .env("BIND_PARM_FILE", file)
-            .env_remove("RDBASE")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{mode}: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    std::fs::remove_file(good).unwrap();
-    std::fs::remove_file(long).unwrap();
-}
-
-#[test]
-#[ignore = "run by `hueckel` with its environment"]
-fn hueckel_child() {
-    let Some(mode) = std::env::var_os("RDKIT_CXX_EHT_TEST") else {
-        return;
-    };
     let hueckel = hueckel_params(0);
-    if mode == "long" {
-        // YAeHMOP reads each line into 240 bytes.
-        assert!(value(determine_connectivity_with_params(
-            &mut ethanol(),
-            &hueckel
-        )));
-        return;
-    }
+    // The bonds the molecule came with go first.
     let mut mol = ethanol();
+    let ethanol_bonds = bonds(&mol);
     determine_connectivity_with_params(&mut mol, &hueckel).unwrap();
-    assert_eq!(mol.get_num_bonds(), 8);
-    // YAeHMOP reads a dummy atom's parameters from a null file, and Python
-    // crashes; it has none for elements past lawrencium, and Python exits.
-    for atomic_num in [0, 104] {
-        let mut mol = atoms(METHYL);
-        mol.get_atom_with_idx_mut(1)
-            .unwrap()
-            .set_atomic_num(atomic_num);
-        assert!(value(determine_connectivity_with_params(
-            &mut mol, &hueckel
-        )));
-    }
-    if mode == "missing" {
-        return; // The built-in parameters, checked as far as they need.
-    }
+    assert_eq!(bonds(&mol), ethanol_bonds);
 
     // The Hückel method sets the first atom's charge.
     let mut mol = atoms(ACRYLATE);
@@ -361,19 +380,36 @@ fn hueckel_child() {
     assert_eq!(mol.get_num_bonds(), 7);
     assert_eq!(mol.get_atom_with_idx(0).unwrap().get_formal_charge(), -1);
     // Then the bond orders do not add up; Python raises RDKit's ValueError.
-    let bonds = DetermineBondsParams {
+    let acrylate = DetermineBondsParams {
         use_hueckel: true,
         charge: -1,
         ..Default::default()
     };
     assert!(value(determine_bonds_with_params(
         &mut atoms(ACRYLATE),
-        &bonds
+        &acrylate
     )));
+
+    // YAeHMOP reads a dummy atom's parameters from a null file, and Python
+    // crashes; it has none for elements past lawrencium, and Python exits.
+    // The molecule keeps its bonds and its first atom's charge.
+    for atomic_num in [0, 104] {
+        let mut mol = ethanol();
+        mol.get_atom_with_idx_mut(1)
+            .unwrap()
+            .set_atomic_num(atomic_num);
+        assert!(value(determine_connectivity_with_params(
+            &mut mol,
+            &hueckel_params(1)
+        )));
+        assert_eq!(bonds(&mol), ethanol_bonds);
+        assert_eq!(mol.get_atom_with_idx(0).unwrap().get_formal_charge(), 0);
+    }
 
     // Methyl has 7 valence electrons in 7 orbitals, so its charge can be
     // from -7 to 6. Python's YAeHMOP exits the process past them.
-    // The first atom keeps the charge in 8 bits: 262 is 6, and -200 is 56.
+    // The first atom keeps the charge in 8 bits: 262 is 6, -200 is 56, and
+    // i32::MIN is 0.
     for (charge, ok) in [
         (-8, false),
         (-7, true),
@@ -381,19 +417,25 @@ fn hueckel_child() {
         (7, false),
         (262, true),
         (-200, false),
+        (i32::MIN, true),
     ] {
         let result =
             determine_connectivity_with_params(&mut atoms(METHYL), &hueckel_params(charge));
         assert_eq!(result.is_ok(), ok, "{charge}: {result:?}");
         assert!(ok || value(result));
     }
-    // N's lines end the file, after which YAeHMOP rereads the last line
-    // forever.
-    let mut mol = atoms(METHYL);
-    mol.get_atom_with_idx_mut(0).unwrap().set_atomic_num(7);
+
+    // Python raises ValueError without a conformer, and RDKit's range error,
+    // a RuntimeError, without atoms.
+    let mut flat = mol_from_smiles("[H][H]").unwrap();
     assert!(value(determine_connectivity_with_params(
-        &mut mol, &hueckel
+        &mut flat, &hueckel
     )));
+    assert_eq!(flat.get_num_bonds(), 1);
+    assert!(matches!(
+        determine_connectivity_with_params(&mut Mol::default(), &hueckel),
+        Err(Error::Runtime { .. })
+    ));
 }
 
 #[test]

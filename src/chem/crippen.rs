@@ -14,7 +14,21 @@
 
 use crate::Result;
 use crate::chem::Mol;
+use crate::chem::descriptors::shared_vector;
 use crate::chem::rd_mol_descriptors::calc_crippen_descriptors_with_include_hs;
+
+/// The logP and the molar refractivity, which RDKit computes together.
+fn crippen_descriptors(mol: &Mol, include_hs: bool) -> Result<Vec<f64>> {
+    let name = if include_hs {
+        "crippen_descriptors"
+    } else {
+        "crippen_descriptors_without_hs"
+    };
+    shared_vector(mol, name, || {
+        let (log_p, mr) = calc_crippen_descriptors_with_include_hs(mol, include_hs)?;
+        Ok(vec![log_p, mr])
+    })
+}
 
 /// Wildman and Crippen's logP, with hydrogens. Mirrors `Crippen.MolLogP`.
 pub fn mol_log_p(mol: &Mol) -> Result<f64> {
@@ -24,7 +38,7 @@ pub fn mol_log_p(mol: &Mol) -> Result<f64> {
 /// Without implicit hydrogens unless `include_hs`. Mirrors
 /// `Crippen.MolLogP(mol, includeHs)`.
 pub fn mol_log_p_with_include_hs(mol: &Mol, include_hs: bool) -> Result<f64> {
-    Ok(calc_crippen_descriptors_with_include_hs(mol, include_hs)?.0)
+    Ok(crippen_descriptors(mol, include_hs)?[0])
 }
 
 /// Wildman and Crippen's molar refractivity, with hydrogens. Mirrors
@@ -36,5 +50,5 @@ pub fn mol_mr(mol: &Mol) -> Result<f64> {
 /// Without implicit hydrogens unless `include_hs`. Mirrors
 /// `Crippen.MolMR(mol, includeHs)`.
 pub fn mol_mr_with_include_hs(mol: &Mol, include_hs: bool) -> Result<f64> {
-    Ok(calc_crippen_descriptors_with_include_hs(mol, include_hs)?.1)
+    Ok(crippen_descriptors(mol, include_hs)?[1])
 }

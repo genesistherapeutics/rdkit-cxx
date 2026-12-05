@@ -42,8 +42,8 @@ fn default_options() {
             only_unassigned: true,
             only_stereo_groups: false,
             unique: true,
-            max_isomers: 0,
-            random_seed: -1,
+            max_isomers: 16384,
+            random_seed: 0xC0FFEE,
             verbose: true,
         }
     );
@@ -133,15 +133,16 @@ fn try_embedding() {
     assert_eq!(isomer.get_num_atoms(), 8);
     assert_eq!(isomer.get_num_conformers(), 1);
     assert!(isomer.get_conformer().unwrap().is_3d());
-    // Without stereo elements nothing is embedded.
+    // A molecule without stereo elements is embedded too.
     let plain = StereoisomerEnumerator::new_with_params(&mol_from_smiles("CCO").unwrap(), &options)
         .unwrap()
         .next()
         .unwrap()
         .unwrap();
-    assert_eq!(plain.get_num_conformers(), 0);
-    // verbose defaults to true, as in Python.
-    assert_eq!(StereoisomerEnumerator::new(&mol).unwrap().count(), 8);
+    assert_eq!(plain.get_num_conformers(), 1);
+    // The ring system filter leaves the same four without embedding. verbose
+    // defaults to true, as in Python.
+    assert_eq!(StereoisomerEnumerator::new(&mol).unwrap().count(), 4);
 }
 
 // With its hydrogens the chain has more atoms than RDKit's minimizer can

@@ -274,6 +274,31 @@ fn similarities() -> Result<()> {
     Ok(())
 }
 
+// A Rust addition: each thread parses its own patterns.
+#[test]
+fn threads_agree() {
+    for _ in 0..2 {
+        let found = std::thread::spawn(|| {
+            let mol = mol_from_smiles("c12c(CCC)cccc2cccc1").unwrap();
+            let first = generate_fraggle_fragmentation(&mol).unwrap();
+            assert_eq!(generate_fraggle_fragmentation(&mol).unwrap(), first);
+            first
+        })
+        .join()
+        .unwrap();
+        assert_eq!(
+            found,
+            [
+                "*Cc1cccc2ccccc12",
+                "*c1cccc(CCC)c1*",
+                "*c1cccc2ccccc12",
+                "*c1ccccc1*",
+                "*c1ccccc1*.*CCC"
+            ]
+        );
+    }
+}
+
 #[test]
 fn attributes() -> Result<()> {
     assert_eq!(rdkit_fp_params().max_path, 5);

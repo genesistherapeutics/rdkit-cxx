@@ -182,9 +182,8 @@ macro_rules! ring_info_getters {
                 Ok(ffi::ring_info_num_ring_families(self.mol().as_ffi())?)
             }
 
-            /// Needs the ring families. `Error::Value` for more relevant
-            /// cycles than `u32` holds (RDKit converts the count to
-            /// `unsigned int` unchecked; Python returns it truncated).
+            /// 0 without the ring families (an error in RDKit 2026.09.1).
+            /// `Error::Value` for more relevant cycles than `u32` holds.
             /// Mirrors `RingInfo.NumRelevantCycles`.
             pub fn num_relevant_cycles(&self) -> Result<u32> {
                 Ok(ffi::ring_info_num_relevant_cycles(self.mol().as_ffi())?)

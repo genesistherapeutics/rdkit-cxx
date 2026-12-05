@@ -1075,3 +1075,20 @@ fn reactions_parse() -> Result<()> {
     );
     Ok(())
 }
+
+// A Rust addition: each thread runs reactions it parsed itself.
+#[test]
+fn threads_agree() {
+    let leaves = || {
+        let hierarchy = decompose("C1CC1Oc1ccccc1-c1ncccc1", 0, &[]).unwrap();
+        keys(&hierarchy.root().unwrap().get_leaves())
+    };
+    let expected = leaves();
+    assert_eq!(expected, ["*C1CC1", "*c1ccccn1", "*c1ccccc1*"]);
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || (leaves(), leaves()))
+            .join()
+            .unwrap();
+        assert_eq!(found, (expected.clone(), expected.clone()));
+    }
+}

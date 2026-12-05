@@ -208,4 +208,35 @@ void check_uniform_real_value_grid3d_pickle(std::string_view pkl) {
              "UniformRealValueGrid3D");
 }
 
+// RDKit 2026.09.1's Base64Decode (DataStructs/base64.cpp) sizes its buffer as
+// three quarters of the text's length, writes a NUL at the buffer's last byte
+// (before the buffer for text under two characters), and writes up to two
+// bytes past the buffer for some unpadded lengths; it reads an uninitialized
+// table entry for byte 0xFF. It counts the text to its first NUL and decodes
+// the characters of the alphabet, skipping the rest. RDKit 2026.09.3 sizes
+// the buffer for the text and refuses text that is not padded.
+void check_base64(const std::string &text) {
+  const std::size_t in_len = std::strlen(text.c_str());
+  std::size_t valid = 0;
+  for (std::size_t i = 0; i < in_len; ++i) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    if (c == 0xFF) {
+      throw ValueErrorException("byte 0xFF in a base64 pickle");
+    }
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || c == '+' || c == '/') {
+      ++valid;
+    }
+  }
+  const std::size_t out_len = 3 * in_len / 4;
+  const std::size_t rest = valid % 4;
+  const std::size_t written =
+      3 * (valid / 4) + (rest == 2 ? 1 : (rest == 3 ? 3 : 0));
+  if (out_len == 0 || written > out_len) {
+    throw ValueErrorException(
+        "a base64 pickle too short for its characters, which RDKit's decoder "
+        "would write past its buffer");
+  }
+}
+
 }  // namespace rdkit_cxx

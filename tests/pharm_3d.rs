@@ -3,7 +3,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Values from Python's rdkit.Chem.Pharm3D in RDKit 2026.09.1, and the tests
+// Values from Python's rdkit.Chem.Pharm3D in RDKit 2026.09.3, and the tests
 // of UnitTestEmbed.py (with its doctests), UnitTestExcludedVolume.py, and
 // UnitTestPharmacophore.py. The CDK2 molecules are UnitTestEmbed.py's
 // pickles as SMILES with their hydrogens; Python's values here are for
@@ -807,12 +807,12 @@ fn expected_hits(downsample: bool) -> Vec<Hit<&'static str>> {
             ),
             (
                 "mol_285",
-                (61, 34),
+                (61, 32),
                 vec![vec![19], vec![1], vec![29, 30, 32, 34, 37, 39]],
             ),
             (
                 "mol_286",
-                (62, 35),
+                (62, 33),
                 vec![vec![19], vec![1], vec![29, 30, 32, 34, 36, 40]],
             ),
         ]

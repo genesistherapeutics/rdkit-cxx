@@ -178,12 +178,10 @@ fn diamonds(n: u32) -> RWMol {
 #[test]
 fn relevant_cycles_beyond_u32_are_an_error() {
     let mut rw = diamonds(10);
-    assert!(matches!(rw.get_ring_info().num_relevant_cycles(),
-                     Err(Error::Runtime { message }) if message.contains("Ring families not initialized")));
+    assert_eq!(rw.get_ring_info().num_relevant_cycles().unwrap(), 0);
     find_ring_families(&mut rw).unwrap();
     assert_eq!(rw.get_ring_info().num_relevant_cycles().unwrap(), 1034);
-    // 2^33 + 33, which RDKit converts to unsigned int unchecked: Python
-    // returns 33.
+    // 2^33 + 33, more than unsigned int holds: Python raises ValueError.
     let mut rw = diamonds(33);
     find_ring_families(&mut rw).unwrap();
     assert!(matches!(

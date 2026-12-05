@@ -38,7 +38,7 @@ impl Default for EncodeParams {
             radius: 3,
             rings: true,
             isomeric: false,
-            kekulize: true,
+            kekulize: false,
             min_radius: 1,
         }
     }

@@ -9,6 +9,12 @@ copies of them, unmodified, from the release it is named for:
 | Directory | Copied from |
 | --- | --- |
 | `2026.09.1/` | [`Release_2026_09_1`](https://github.com/rdkit/rdkit/tree/Release_2026_09_1) |
+| `2026.09.3/` | [`Release_2026_09_3`](https://github.com/rdkit/rdkit/tree/Release_2026_09_3) |
+
+`librdkit-dev` installs the last two from 2026.09.2, so `2026.09.3/` has
+only the drawing and `ML/InfoTheory` headers. The compiler searches RDKit's
+own include directory first, so a header RDKit installs is never taken from
+here.
 
 They are RDKit's code, under RDKit's BSD 3-clause license
 ([`../third_party/rdkit/LICENSE`](../third_party/rdkit/LICENSE)). The

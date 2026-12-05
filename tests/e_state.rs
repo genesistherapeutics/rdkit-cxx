@@ -150,7 +150,16 @@ fn indices_match_python() {
         0.0,
     ];
     assert_eq!(inds, expected);
-    assert!(max_e_state_index(&mol("")).is_err());
+    // Python raised before RDKit 2026.09.3.
+    let empty = mol("");
+    for index in [
+        max_e_state_index,
+        min_e_state_index,
+        max_abs_e_state_index,
+        min_abs_e_state_index,
+    ] {
+        assert_eq!(index(&empty).unwrap(), 0.0);
+    }
 }
 
 #[test]
@@ -234,6 +243,24 @@ fn fingerprints() {
         for (a, b) in vals.iter().zip(&v) {
             assert!((a - b).abs() < 1e-2, "bad val for SMILES: {smi}: {vals:?}");
         }
+    }
+}
+
+// A Rust addition: each thread matches patterns it built itself.
+#[test]
+fn threads_agree() {
+    let typed = || {
+        let m = mol("NCCc1ccc(O)c(O)c1");
+        (type_atoms(&m).unwrap(), fingerprint_mol(&m).unwrap())
+    };
+    let expected = typed();
+    assert_eq!(expected.0[0], ["sNH2"]);
+    assert_eq!(expected.1.0.iter().sum::<i64>(), 11);
+    for _ in 0..2 {
+        let found = std::thread::spawn(move || (typed(), typed()))
+            .join()
+            .unwrap();
+        assert_eq!(found, (expected.clone(), expected.clone()));
     }
 }
 

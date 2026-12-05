@@ -11,13 +11,15 @@
 //! Python builds its patterns and reactions once, on import; each function
 //! here that returns them makes new ones, since neither a `Mol` nor a
 //! `ChemicalReaction` can be shared between threads (CONVENTIONS.md S1,
-//! S4), and the functions that use them build them once per call. Where
+//! S4). The functions that find bonds and decompose use ones each thread
+//! builds once; `brics_build` builds its own. Where
 //! Python draws from the `random` module's global generator, the ports take
 //! a [`Random`], which draws what Python's would from the same seed.
 //! `BRICSBuild` is an iterator, made as it is asked for, as Python's
 //! generator is. Python's `silent` arguments, which only print progress,
 //! are not ported.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use crate::chem::rd_chem_reactions::{ChemicalReaction, reaction_from_smarts};
@@ -293,15 +295,33 @@ pub fn find_brics_bonds_with_random_order(
     find_bonds(mol, Some(random))
 }
 
-fn find_bonds(mol: &Mol, mut random: Option<&mut Random>) -> Result<Vec<BRICSBond>> {
-    let bond_matchers = bond_matchers();
+thread_local! {
+    static ENVIRON_MATCHERS: Vec<(&'static str, Mol)> = environ_matchers();
+    static BOND_MATCHERS: Vec<Vec<BRICSBondMatcher>> = bond_matchers();
+    /// Mutable, since running a reaction initializes it (S4).
+    static REACTIONS: RefCell<Vec<Vec<ChemicalReaction>>> = RefCell::new(reactions());
+}
+
+fn find_bonds(mol: &Mol, random: Option<&mut Random>) -> Result<Vec<BRICSBond>> {
+    ENVIRON_MATCHERS.with(|environ_matchers| {
+        BOND_MATCHERS
+            .with(|bond_matchers| find_bonds_with(mol, random, environ_matchers, bond_matchers))
+    })
+}
+
+fn find_bonds_with(
+    mol: &Mol,
+    mut random: Option<&mut Random>,
+    environ_matchers: &[(&'static str, Mol)],
+    bond_matchers: &[Vec<BRICSBondMatcher>],
+) -> Result<Vec<BRICSBond>> {
     let mut indices: Vec<usize> = (0..bond_matchers.len()).collect();
     if let Some(random) = random.as_deref_mut() {
         shuffle_with_random(&mut indices, || random.random()).expect("random() is in [0, 1)");
     }
     let mut env_matches = std::collections::HashMap::new();
-    for (env, patt) in environ_matchers() {
-        env_matches.insert(env.to_owned(), mol.has_substruct_match(&patt)?);
+    for &(env, ref patt) in environ_matchers {
+        env_matches.insert(env.to_owned(), mol.has_substruct_match(patt)?);
     }
     let mut bonds_done = HashSet::new();
     let mut res = Vec::new();
@@ -525,6 +545,15 @@ fn decompose(
     params: &BRICSDecomposeParams,
     all_nodes: &mut BTreeSet<String>,
 ) -> Result<Option<(Pool, Pool)>> {
+    REACTIONS.with_borrow_mut(|reactions| decompose_with(mol, params, all_nodes, reactions))
+}
+
+fn decompose_with(
+    mol: &Mol,
+    params: &BRICSDecomposeParams,
+    all_nodes: &mut BTreeSet<String>,
+    reactions: &mut [Vec<ChemicalReaction>],
+) -> Result<Option<(Pool, Pool)>> {
     let m_smi = mol_to_smiles(mol)?;
     if all_nodes.contains(&m_smi) {
         return Ok(None);
@@ -536,15 +565,15 @@ fn decompose(
     let mut active_pool: VecDeque<(String, Mol)> = VecDeque::from([(m_smi.clone(), mol.clone())]);
     all_nodes.insert(m_smi.clone());
     let mut found_mols: Pool = vec![(m_smi, mol.clone())];
-    for (gp_idx, mut reaction_gp) in reactions().into_iter().enumerate() {
+    for (gp_idx, reaction_gp) in reactions.iter_mut().enumerate() {
         let mut new_pool = VecDeque::new();
-        while let Some((n_smi, mol)) = active_pool.pop_front() {
+        while let Some((n_smi, mut mol)) = active_pool.pop_front() {
             let mut matched = false;
             for (rxn_idx, reaction) in reaction_gp.iter_mut().enumerate() {
                 if only_use.is_some_and(|only| !only.contains(&(gp_idx, rxn_idx))) {
                     continue;
                 }
-                let ps = reaction.run_reactants(std::slice::from_ref(&mol))?;
+                let ps = reaction.run_reactants_mut(std::slice::from_mut(&mut mol))?;
                 for prod_seq in ps {
                     let mut seq_ok = true;
                     // Python sorts the products by size, so that small
@@ -654,7 +683,9 @@ enum Step {
 /// Built by [`brics_build`].
 /// A Rust addition: the iterator of Python's generator.
 pub struct BRICSBuild<'a> {
-    fragments: &'a [Mol],
+    /// Copies, which the reactions run on as Python's do on its fragments:
+    /// RDKit clears a reactant's atom bookmarks.
+    fragments: Vec<Mol>,
     random: &'a mut Random,
     params: BRICSBuildParams,
     reverse: Vec<ReverseReaction>,
@@ -706,14 +737,14 @@ impl BRICSBuild<'_> {
                 if uniquify && !f.seen.insert(mol_to_smiles(&p)?) {
                     continue;
                 }
-                if p.has_substruct_match(&self.dummy)? {
-                    f.next_steps.push(p.clone());
-                    if !only_complete {
-                        return Ok(Step::Yield(p));
-                    }
-                } else {
+                if !p.has_substruct_match(&self.dummy)? {
                     return Ok(Step::Yield(p));
                 }
+                if !only_complete {
+                    f.next_steps.push(p.clone());
+                    return Ok(Step::Yield(p));
+                }
+                f.next_steps.push(p);
                 continue;
             }
             if f.seed_idx >= f.seeds.len() {
@@ -734,7 +765,7 @@ impl BRICSBuild<'_> {
                 continue;
             }
             let rxn = &mut self.reverse[f.rxn_order[f.rxn_pos]];
-            let seed = &f.seeds[f.seed_idx];
+            let seed = &mut f.seeds[f.seed_idx];
             if !f.rxn_checked {
                 // Python never clears these within a seed.
                 if seed.has_substruct_match(&rxn.matchers[0])? {
@@ -745,7 +776,7 @@ impl BRICSBuild<'_> {
                 }
                 f.rxn_checked = true;
             }
-            let Some(fragment) = self.fragments.get(f.frag_idx) else {
+            let Some(fragment) = self.fragments.get_mut(f.frag_idx) else {
                 f.rxn_pos += 1;
                 f.rxn_checked = false;
                 f.frag_idx = 0;
@@ -754,10 +785,10 @@ impl BRICSBuild<'_> {
             f.frag_idx += 1;
             let mut ps = None;
             if fragment.has_substruct_match(&rxn.matchers[0])? && f.seed_is_r2 {
-                ps = Some(rxn.rxn.run_reactants(&[fragment.clone(), seed.clone()])?);
+                ps = Some(rxn.rxn.run_reactants_mut([&mut *fragment, &mut *seed])?);
             }
             if fragment.has_substruct_match(&rxn.matchers[1])? && f.seed_is_r1 {
-                ps = Some(rxn.rxn.run_reactants(&[seed.clone(), fragment.clone()])?);
+                ps = Some(rxn.rxn.run_reactants_mut([seed, fragment])?);
             }
             for p in ps.into_iter().flatten() {
                 if let Some(first) = p.into_iter().next() {
@@ -836,7 +867,7 @@ pub fn brics_build_with_params<'a>(
     params: &BRICSBuildParams,
 ) -> BRICSBuild<'a> {
     let mut build = BRICSBuild {
-        fragments,
+        fragments: fragments.to_vec(),
         random,
         params: params.clone(),
         reverse: reverse_reactions_with_matchers(),

@@ -5,7 +5,7 @@
 
 // Ports RDKit's rdkit/Chem/UnitTestDescriptors.py and the doctests of
 // rdkit.Chem.Descriptors, and checks CalcMolDescriptors against Python's in
-// RDKit 2026.09.1 on the molecules of tests/data/calc_mol_descriptors.tsv,
+// RDKit 2026.09.3 on the molecules of tests/data/calc_mol_descriptors.tsv,
 // which Python's CalcMolDescriptors wrote (repr of each value, None where a
 // descriptor failed).
 
@@ -13,15 +13,15 @@ use std::collections::BTreeMap;
 
 use rdkit_cxx::chem::descriptors::*;
 use rdkit_cxx::chem::rd_mol_descriptors::bcut_2d;
-use rdkit_cxx::chem::{Mol, mol_from_smiles};
+use rdkit_cxx::chem::{Mol, SmilesParserParams, mol_from_smiles, mol_from_smiles_with_params};
 
 fn mol(smiles: &str) -> Mol {
     mol_from_smiles(smiles).unwrap()
 }
 
 /// Agrees with Python's value to the last few bits, NaN with NaN: the
-/// descriptors computed in Rust add in Python's order, but `Ipc`'s matrix
-/// products sum in another order than NumPy's BLAS.
+/// descriptors computed in Rust add in RDKit's order, but RDKit 2026.09.1
+/// has no `calcIpc`, and `Ipc` is computed another way under it.
 fn same(actual: f64, expected: f64) -> bool {
     (actual.is_nan() && expected.is_nan())
         || actual == expected
@@ -67,16 +67,23 @@ fn calc_mol_descriptors_match_python() {
 
 #[test]
 fn missing_val() {
-    let m = mol("");
+    // A carbon with five bonds, which only an unsanitized molecule has: QED
+    // fails for it, as in Python. From RDKit 2026.09.3 no descriptor fails
+    // for a molecule without atoms.
+    let params = SmilesParserParams {
+        sanitize: false,
+        ..Default::default()
+    };
+    let m = mol_from_smiles_with_params("C(C)(C)(C)(C)C", &params).unwrap();
     let descs: BTreeMap<&str, Option<f64>> = calc_mol_descriptors(&m).into_iter().collect();
-    assert_eq!(descs["BalabanJ"], None);
+    assert_eq!(descs["qed"], None);
     let filled = calc_mol_descriptors_with_missing_val(&m, -1.0);
     let names: Vec<&str> = desc_list().iter().map(|(name, _)| *name).collect();
     let filled_names: Vec<&str> = filled.iter().map(|(name, _)| *name).collect();
     assert_eq!(filled_names, names);
     let filled: BTreeMap<&str, f64> = filled.into_iter().collect();
-    assert_eq!(filled["BalabanJ"], -1.0);
-    assert_eq!(filled["MolWt"], 0.0);
+    assert_eq!(filled["qed"], -1.0);
+    assert_eq!(filled["HeavyAtomCount"], 6.0);
 }
 
 /// testGithub1287 and testBadAtomHandling: every descriptor runs on these.
@@ -190,4 +197,20 @@ fn partial_charges_match_python() {
     let m = mol("CC[Pu]");
     assert!(max_partial_charge(&m).unwrap().is_nan());
     assert!(min_partial_charge(&m).unwrap().is_nan());
+}
+
+// A Rust addition: the vectors calc_mol_descriptors computes once give each
+// descriptor the value its function computes alone, molecule after molecule.
+#[test]
+fn calc_mol_descriptors_shares_vectors() {
+    for smiles in ["CC(=O)Nc1ccc(O)cc1", "OC(=O)C1CC1[N+](=O)[O-]", "CC[Pu]"] {
+        let m = mol(smiles);
+        let alone: BTreeMap<&str, Option<u64>> = desc_list()
+            .into_iter()
+            .map(|(name, function)| (name, function(&m).ok().map(f64::to_bits)))
+            .collect();
+        for (name, value) in calc_mol_descriptors(&m) {
+            assert_eq!(value.map(f64::to_bits), alone[name], "{smiles} {name}");
+        }
+    }
 }

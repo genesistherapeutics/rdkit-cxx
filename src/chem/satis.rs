@@ -6,9 +6,10 @@
 //! Ports `rdkit.Chem.SATIS`, a Python module: SATIS atom types
 //! (_J. Chem. Inf. Comput. Sci._ 39, 751-757, 1999).
 //!
-//! Python parses its patterns once, on import; each function here parses a
-//! new molecule, since a `Mol` cannot be shared between threads
-//! (CONVENTIONS.md S1).
+//! Python parses its patterns once, on import; each pattern function here
+//! parses a new molecule, since a `Mol` cannot be shared between threads
+//! (CONVENTIONS.md S1), and the SATIS types match patterns each thread
+//! parses once.
 
 use std::collections::BTreeSet;
 
@@ -63,6 +64,10 @@ pub fn special_cases() -> Vec<(Mol, u32)> {
     ]
 }
 
+thread_local! {
+    static SPECIAL_CASES: Vec<(Mol, u32)> = special_cases();
+}
+
 /// Each atom's SATIS code, with four neighbors: two-digit numbers for the
 /// atom's atomic number and its neighbors', hydrogens included, largest
 /// last. Mirrors `SATIS.SATISTypes(mol)`.
@@ -80,13 +85,16 @@ pub fn satis_types_with_neighbors_to_include(
     let n = neighbors_to_include as usize;
     let atomic_nums: Vec<i32> = mol.get_atoms().map(|a| a.get_atomic_num()).collect();
     let mut special_case_matches = Vec::new();
-    for (patt, special_case_idx) in special_cases() {
-        let matches = mol.get_substruct_matches(&patt)?;
-        if !matches.is_empty() {
-            let matches: BTreeSet<u32> = matches.into_iter().flatten().collect();
-            special_case_matches.push((special_case_idx, matches));
+    SPECIAL_CASES.with(|special_cases| -> Result<()> {
+        for &(ref patt, special_case_idx) in special_cases {
+            let matches = mol.get_substruct_matches(patt)?;
+            if !matches.is_empty() {
+                let matches: BTreeSet<u32> = matches.into_iter().flatten().collect();
+                special_case_matches.push((special_case_idx, matches));
+            }
         }
-    }
+        Ok(())
+    })?;
     let mut codes = Vec::with_capacity(atomic_nums.len());
     for atom in mol.get_atoms() {
         let mut code: Vec<i64> = vec![99; n + 1];

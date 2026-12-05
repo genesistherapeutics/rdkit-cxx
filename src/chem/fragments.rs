@@ -10,9 +10,13 @@
 //! Python reads the file from RDKit's data directory on import and makes a
 //! function per pattern; the crate embeds the file (vendored in
 //! `wrapper/third_party/rdkit`) and defines the same functions. Each
-//! parses its pattern anew, since a `Mol` cannot be shared between threads
-//! (CONVENTIONS.md S1). Python's functions take the pattern as a defaulted
-//! argument; here each function is its pattern.
+//! thread parses a pattern once, on its first use there, since a `Mol`
+//! cannot be shared between threads (CONVENTIONS.md S1). Python's functions
+//! take the pattern as a defaulted argument; here each function is its
+//! pattern.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use crate::Result;
 use crate::chem::{Mol, SubstructMatchParameters, mol_from_smarts};
@@ -36,15 +40,24 @@ fn smarts(code: &str) -> &'static str {
 
 /// The number of matches of the pattern whose code is `code`, unique ones
 /// only when `count_unique`. Python's `_CountMatches`.
-fn count_matches(mol: &Mol, code: &str, count_unique: bool) -> Result<u32> {
-    let pattern = mol_from_smarts(smarts(code)).expect("the fragment SMARTS parse");
+fn count_matches(mol: &Mol, code: &'static str, count_unique: bool) -> Result<u32> {
     let params = SubstructMatchParameters {
         uniquify: count_unique,
         ..SubstructMatchParameters::default()
     };
-    Ok(mol
-        .get_substruct_matches_with_params(&pattern, &params)?
-        .len() as u32)
+    PATTERNS.with_borrow_mut(|patterns| {
+        let pattern = patterns
+            .entry(code)
+            .or_insert_with(|| mol_from_smarts(smarts(code)).expect("the fragment SMARTS parse"));
+        Ok(mol
+            .get_substruct_matches_with_params(pattern, &params)?
+            .len() as u32)
+    })
+}
+
+thread_local! {
+    /// The patterns this thread has parsed, by code.
+    static PATTERNS: RefCell<HashMap<&'static str, Mol>> = RefCell::new(HashMap::new());
 }
 
 /// A fragment count: a function of a molecule.

@@ -6,7 +6,7 @@
 // Ports rdkit/DataStructs/UnitTestBitEnsemble.py (but its database tests),
 // UnitTestDocTests.py (with the doctests of BitUtils, LazySignature, and
 // VectCollection), UnitTestFlatMatrix.py, and UnitTestTopNContainer.py,
-// with values from Python's rdkit.DataStructs in RDKit 2026.09.1.
+// with values from Python's rdkit.DataStructs in RDKit 2026.09.3.
 
 use std::cell::Cell;
 
@@ -317,7 +317,7 @@ fn fingerprint_similarity_matches_python() {
 
     let dense = fp_sized("CCOC", 1024, 0.8);
     assert_eq!(dense.get_num_bits(), 128);
-    let same = fold_to_target_density_with_params(
+    let denser = fold_to_target_density_with_params(
         &dense,
         &FoldToTargetDensityParams {
             density: 0.1,
@@ -326,21 +326,20 @@ fn fingerprint_similarity_matches_python() {
     )
     .unwrap();
     assert_eq!(
-        same.get_on_bits(),
-        [21, 28, 31, 40, 50, 52, 59, 64, 108, 121]
+        denser.get_on_bits(),
+        [0, 21, 28, 31, 40, 44, 50, 52, 57, 59]
     );
     let big = fp("CC(C)Cc1ccc(cc1)C(C)C(=O)O");
     let folded = fold_to_target_density(&big).unwrap();
     assert_eq!(
         (folded.get_num_bits(), folded.get_num_on_bits()),
-        (2048, 228)
+        (512, 190)
     );
-    let sparse_fold = fold_to_target_density_with_params(
-        &bits(256, &(0..200).collect::<Vec<u32>>()),
-        &FoldToTargetDensityParams::default(),
-    )
-    .unwrap();
-    assert_eq!(sparse_fold.get_num_bits(), 128);
+    let unfolded = fold_to_target_density(&bits(256, &(0..200).collect::<Vec<u32>>())).unwrap();
+    assert_eq!(unfolded.get_num_bits(), 256);
+    let min_length = fold_to_target_density(&bits(256, &[1, 2, 130])).unwrap();
+    assert_eq!(min_length.get_num_bits(), 64);
+    assert_eq!(min_length.get_on_bits(), [1, 2]);
 
     let names: Vec<&str> = similarity_functions::<ExplicitBitVect>()
         .iter()
