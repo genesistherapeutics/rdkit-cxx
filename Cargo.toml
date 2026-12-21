@@ -37,10 +37,10 @@ name = "threads"
 harness = false
 
 [dependencies]
-cxx = "=1.0.205"
+cxx = "=1.0.206"
 sha1_smol = "1"
 
 [build-dependencies]
 cmake = "0.1"
-cxx-gen = "=0.7.205"
+cxx-gen = "=0.7.206"
 proc-macro2 = "1"
